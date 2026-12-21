@@ -1,0 +1,311 @@
+/* ===== DESIGN TOKENS (Primitive -> Semantic -> Component) ===== */
+:root {
+  /* Primitive obsidian palette (Desktop Notch) */
+  --obsidian-950: #09090b;
+  --obsidian-900: #111115;
+  --obsidian-850: #18181d;
+  --obsidian-800: #22222a;
+
+  /* Light studio surface palette */
+  --paper-50: #f8f9fb;
+  --paper-100: #eff1f5;
+  --paper-200: #e2e6ee;
+
+  /* Semantic accents (multi-dimensional telemetry palette) */
+  --accent-cpu: #38bdf8;
+  --accent-ram: #a78bfa;
+  --accent-gpu: #34d399;
+  --accent-net: #fbbf24;
+  --accent-temp: #fb7185;
+  --accent-disk: #60a5fa;
+
+  /* Concentric radii (Desktop Notch) */
+  --radius-outer: 20px;
+  --pad-surface: 8px;
+  --radius-inner: 12px;
+  --radius-pill: 999px;
+
+  /* Workspace concentric radii (Syntrix Bento shell) */
+  --ws-radius-card: 24px;
+  --ws-radius-tile: 16px;
+  --ws-radius-control: 12px;
+  --ws-radius-pill: 999px;
+
+  /* Motion timings */
+  --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-mid: 240ms;
+}
+
+/* Dark theme (Notch default + Emerald-Obsidian Neon Glass Workspace) */
+:root,
+.dark {
+  /* Desktop notch tokens (kept independent from studio_theme) */
+  --surface-notch: #09090b;
+  --surface-card: #111818;
+  --surface-hover: #192424;
+  --surface-studio: #080d0d;
+  --surface-control: rgba(255, 255, 255, 0.05);
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f4f7f6;
+  --text-secondary: #a1b0ab;
+  --text-muted: #6f807a;
+  --ring-track: rgba(255, 255, 255, 0.12);
+  --shadow-notch: 0 18px 42px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+
+  /* Dual-colorway Workspace tokens: Emerald-Obsidian Neon Glass */
+  --ws-canvas: #080d0d;
+  --ws-canvas-bg:
+    radial-gradient(ellipse 68% 54% at 14% 18%, rgba(16, 185, 129, 0.16) 0%, transparent 62%),
+    radial-gradient(ellipse 56% 48% at 56% 12%, rgba(20, 184, 166, 0.11) 0%, transparent 58%),
+    radial-gradient(ellipse 52% 46% at 88% 82%, rgba(16, 185, 129, 0.08) 0%, transparent 60%),
+    linear-gradient(180deg, #070b0b 0%, #091010 52%, #070b0b 100%);
+  --ws-card: rgba(16, 25, 25, 0.78);
+  --ws-card-elevated: rgba(21, 33, 33, 0.86);
+  --ws-tile: rgba(255, 255, 255, 0.045);
+  --ws-nav-bg: rgba(15, 23, 23, 0.72);
+  --ws-nav-active-bg: rgba(34, 48, 48, 0.96);
+  --ws-nav-active-fg: #f4fbf8;
+  --ws-control-bg: rgba(255, 255, 255, 0.045);
+  --ws-control-hover: rgba(255, 255, 255, 0.09);
+  --ws-input-bg: rgba(7, 12, 12, 0.65);
+  --ws-border: rgba(255, 255, 255, 0.085);
+  --ws-border-strong: rgba(52, 211, 153, 0.34);
+  --ws-shadow-card: 0 18px 46px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --ws-shadow-pill: 0 10px 30px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --ws-accent: #10b981;
+  --ws-accent-bright: #34d399;
+  --ws-accent-fg: #03150e;
+  --ws-accent-soft: rgba(16, 185, 129, 0.16);
+  --ws-accent-glow: 0 0 24px rgba(16, 185, 129, 0.42);
+  --ws-text-primary: #f2f7f5;
+  --ws-text-secondary: #a1b3ad;
+  --ws-text-muted: #6f827c;
+  --ws-emerald-text: #34d399;
+  --ws-amber-text: #fbbf24;
+  --ws-rose-text: #fb7185;
+  --ws-cyan-text: #22d3ee;
+  --ws-blue-text: #60a5fa;
+  --ws-violet-text: #c084fc;
+  --ws-grid-line: rgba(255, 255, 255, 0.07);
+  --ws-hatch-track: rgba(255, 255, 255, 0.04);
+  --ws-hatch-stripe: rgba(255, 255, 255, 0.13);
+  --ws-gauge-tick: rgba(255, 255, 255, 0.24);
+  --ws-gauge-track: rgba(16, 185, 129, 0.15);
+  --ws-gauge-inner: rgba(9, 15, 15, 0.85);
+  --ws-row-active-bg: linear-gradient(90deg, rgba(239, 68, 68, 0.18) 0%, rgba(239, 68, 68, 0.55) 100%);
+  --ws-row-selected-bg: linear-gradient(90deg, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.34) 100%);
+  --ws-preview-stage: radial-gradient(circle at 50% 35%, rgba(16, 185, 129, 0.14), rgba(5, 8, 8, 0.96) 72%);
+  --ws-tooltip-bg: rgba(10, 16, 16, 0.96);
+  --ws-topo-grid: rgba(52, 211, 153, 0.14);
+  --ws-topo-surface: rgba(17, 29, 29, 0.9);
+  --ws-topo-surface-alt: rgba(12, 22, 22, 0.95);
+  --ws-topo-trace: rgba(52, 211, 153, 0.42);
+  --ws-topo-edge: rgba(255, 255, 255, 0.14);
+  --ws-topo-pcb-top: #101c1c;
+  --ws-topo-pcb-left: #0b1414;
+  --ws-topo-pcb-right: #070e0e;
+  --ws-topo-metal-top: #2b3f3e;
+  --ws-topo-metal-left: #1d2c2b;
+  --ws-topo-metal-right: #14201f;
+  --ws-topo-copper: #d99b52;
+  --ws-scrollbar-track: transparent;
+  --ws-scrollbar-thumb: rgba(161, 179, 173, 0.24);
+  --ws-scrollbar-thumb-hover: rgba(52, 211, 153, 0.52);
+  --ws-select-bg: #131d1d;
+}
+
+/* Light theme (Architectural Alabaster Workspace) */
+.light {
+  /* Desktop notch tokens */
+  --surface-notch: #f4f5f7;
+  --surface-card: #ffffff;
+  --surface-hover: #eceef2;
+  --surface-studio: #f4f6fa;
+  --surface-control: rgba(15, 23, 42, 0.04);
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --ring-track: rgba(15, 23, 42, 0.12);
+  --shadow-notch: 0 14px 36px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+
+  /* Dual-colorway Workspace tokens: Architectural Alabaster */
+  --ws-canvas: #f4f6fa;
+  --ws-canvas-bg:
+    radial-gradient(ellipse 68% 52% at 50% 0%, #ffffff 0%, transparent 66%),
+    linear-gradient(180deg, #f8f9fc 0%, #f1f4f9 100%);
+  --ws-card: rgba(255, 255, 255, 0.94);
+  --ws-card-elevated: #ffffff;
+  --ws-tile: #f4f6f9;
+  --ws-nav-bg: rgba(255, 255, 255, 0.9);
+  --ws-nav-active-bg: #263449;
+  --ws-nav-active-fg: #ffffff;
+  --ws-control-bg: #f1f4f8;
+  --ws-control-hover: #e6ebf2;
+  --ws-input-bg: #f8fafc;
+  --ws-border: #e3e8f0;
+  --ws-border-strong: #c8d2e1;
+  --ws-shadow-card: 0 14px 34px rgba(15, 23, 42, 0.055), 0 2px 6px rgba(15, 23, 42, 0.03);
+  --ws-shadow-pill: 0 8px 22px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ws-accent: #263449;
+  --ws-accent-bright: #334155;
+  --ws-accent-fg: #ffffff;
+  --ws-accent-soft: rgba(38, 52, 73, 0.09);
+  --ws-accent-glow: 0 6px 18px rgba(38, 52, 73, 0.22);
+  --ws-text-primary: #131c2e;
+  --ws-text-secondary: #516077;
+  --ws-text-muted: #76849b;
+  --ws-emerald-text: #047857;
+  --ws-amber-text: #b45309;
+  --ws-rose-text: #be123c;
+  --ws-cyan-text: #0e7490;
+  --ws-blue-text: #1d4ed8;
+  --ws-violet-text: #6d28d9;
+  --ws-grid-line: rgba(15, 23, 42, 0.08);
+  --ws-hatch-track: #edf0f5;
+  --ws-hatch-stripe: rgba(38, 52, 73, 0.14);
+  --ws-gauge-tick: rgba(38, 52, 73, 0.22);
+  --ws-gauge-track: rgba(38, 52, 73, 0.1);
+  --ws-gauge-inner: #ffffff;
+  --ws-row-active-bg: linear-gradient(90deg, rgba(38, 52, 73, 0.06) 0%, rgba(38, 52, 73, 0.22) 100%);
+  --ws-row-selected-bg: linear-gradient(90deg, rgba(38, 52, 73, 0.08) 0%, rgba(38, 52, 73, 0.18) 100%);
+  --ws-preview-stage: radial-gradient(circle at 50% 35%, #eef2f7, #e2e8f0 90%);
+  --ws-tooltip-bg: rgba(255, 255, 255, 0.98);
+  --ws-topo-grid: rgba(38, 52, 73, 0.1);
+  --ws-topo-surface: #ffffff;
+  --ws-topo-surface-alt: #f1f4f9;
+  --ws-topo-trace: rgba(38, 52, 73, 0.28);
+  --ws-topo-edge: #d8e0ec;
+  --ws-topo-pcb-top: #e8edf5;
+  --ws-topo-pcb-left: #cfd8e6;
+  --ws-topo-pcb-right: #b8c4d6;
+  --ws-topo-metal-top: #f8fafc;
+  --ws-topo-metal-left: #cbd5e1;
+  --ws-topo-metal-right: #94a3b8;
+  --ws-topo-copper: #b47b38;
+  --ws-scrollbar-track: transparent;
+  --ws-scrollbar-thumb: rgba(38, 52, 73, 0.2);
+  --ws-scrollbar-thumb-hover: rgba(38, 52, 73, 0.42);
+  --ws-select-bg: #ffffff;
+}
+
+/* ===== SECOND SKIN: MATTE CARBON & WARM AMBER (.skin-carbon) ===== */
+.skin-carbon.dark {
+  --ws-canvas: #101010;
+  --ws-canvas-bg:
+    radial-gradient(ellipse 56% 42% at 72% 16%, rgba(245, 166, 35, 0.08) 0%, transparent 62%),
+    radial-gradient(ellipse 46% 36% at 18% 84%, rgba(45, 212, 191, 0.05) 0%, transparent 60%),
+    linear-gradient(180deg, #121212 0%, #0e0e0e 100%);
+  --ws-card: rgba(24, 24, 24, 0.94);
+  --ws-card-elevated: rgba(30, 30, 30, 0.98);
+  --ws-tile: rgba(255, 255, 255, 0.032);
+  --ws-nav-bg: rgba(21, 21, 21, 0.96);
+  --ws-nav-active-bg: #26231d;
+  --ws-nav-active-fg: #f7b84b;
+  --ws-control-bg: rgba(255, 255, 255, 0.04);
+  --ws-control-hover: rgba(255, 255, 255, 0.08);
+  --ws-input-bg: rgba(14, 14, 14, 0.85);
+  --ws-border: rgba(255, 255, 255, 0.068);
+  --ws-border-strong: rgba(245, 166, 35, 0.36);
+  --ws-shadow-card: 0 18px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --ws-shadow-pill: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --ws-accent: #f5a623;
+  --ws-accent-bright: #fbbf24;
+  --ws-accent-fg: #141008;
+  --ws-accent-soft: rgba(245, 166, 35, 0.14);
+  --ws-accent-glow: 0 0 22px rgba(245, 166, 35, 0.34);
+  --ws-text-primary: #f5f5f5;
+  --ws-text-secondary: #a8a8a8;
+  --ws-text-muted: #707070;
+  --ws-emerald-text: #4ade80;
+  --ws-amber-text: #fbbf24;
+  --ws-rose-text: #fb7185;
+  --ws-cyan-text: #2dd4bf;
+  --ws-blue-text: #60a5fa;
+  --ws-violet-text: #c084fc;
+  --ws-grid-line: rgba(255, 255, 255, 0.055);
+  --ws-hatch-track: rgba(255, 255, 255, 0.04);
+  --ws-hatch-stripe: rgba(245, 166, 35, 0.16);
+  --ws-gauge-tick: rgba(255, 255, 255, 0.18);
+  --ws-gauge-track: rgba(245, 166, 35, 0.16);
+  --ws-gauge-inner: #141414;
+  --ws-preview-stage: radial-gradient(circle at 50% 35%, rgba(245, 166, 35, 0.08), rgba(10, 10, 10, 0.96) 76%);
+  --ws-tooltip-bg: rgba(18, 18, 18, 0.98);
+  --ws-topo-grid: rgba(245, 166, 35, 0.12);
+  --ws-topo-surface: #202020;
+  --ws-topo-surface-alt: #161616;
+  --ws-topo-trace: rgba(245, 166, 35, 0.36);
+  --ws-topo-edge: rgba(255, 255, 255, 0.1);
+  --ws-topo-pcb-top: #181818;
+  --ws-topo-pcb-left: #111111;
+  --ws-topo-pcb-right: #0b0b0b;
+  --ws-topo-metal-top: #343331;
+  --ws-topo-metal-left: #262523;
+  --ws-topo-metal-right: #1b1a18;
+  --ws-topo-copper: #e09f4c;
+  --ws-scrollbar-track: transparent;
+  --ws-scrollbar-thumb: rgba(245, 166, 35, 0.24);
+  --ws-scrollbar-thumb-hover: rgba(251, 191, 36, 0.56);
+  --ws-select-bg: #191919;
+}
+
+.skin-carbon.light {
+  --ws-canvas: #f5f2eb;
+  --ws-canvas-bg:
+    radial-gradient(ellipse 64% 48% at 50% 0%, #fffdf8 0%, transparent 68%),
+    linear-gradient(180deg, #f7f4ee 0%, #eee9df 100%);
+  --ws-card: rgba(255, 253, 249, 0.95);
+  --ws-card-elevated: #ffffff;
+  --ws-tile: #f4f0e8;
+  --ws-nav-bg: rgba(255, 253, 249, 0.94);
+  --ws-nav-active-bg: #1e1b18;
+  --ws-nav-active-fg: #fbbf24;
+  --ws-control-bg: #efeae0;
+  --ws-control-hover: #e5dfd2;
+  --ws-input-bg: #faf7f2;
+  --ws-border: #e3dcd0;
+  --ws-border-strong: rgba(217, 119, 6, 0.42);
+  --ws-shadow-card: 0 12px 28px rgba(30, 27, 24, 0.06), 0 1px 4px rgba(30, 27, 24, 0.04);
+  --ws-shadow-pill: 0 8px 20px rgba(30, 27, 24, 0.06), 0 1px 2px rgba(30, 27, 24, 0.04);
+  --ws-accent: #d97706;
+  --ws-accent-bright: #b45309;
+  --ws-accent-fg: #ffffff;
+  --ws-accent-soft: rgba(217, 119, 6, 0.12);
+  --ws-accent-glow: 0 6px 18px rgba(217, 119, 6, 0.22);
+  --ws-text-primary: #1c1917;
+  --ws-text-secondary: #57534e;
+  --ws-text-muted: #78716c;
+  --ws-emerald-text: #15803d;
+  --ws-amber-text: #b45309;
+  --ws-rose-text: #be123c;
+  --ws-cyan-text: #0f766e;
+  --ws-blue-text: #1d4ed8;
+  --ws-violet-text: #6d28d9;
+  --ws-grid-line: rgba(28, 25, 23, 0.08);
+  --ws-hatch-track: #ece7dc;
+  --ws-hatch-stripe: rgba(217, 119, 6, 0.18);
+  --ws-gauge-tick: rgba(28, 25, 23, 0.2);
+  --ws-gauge-track: rgba(217, 119, 6, 0.14);
+  --ws-gauge-inner: #ffffff;
+  --ws-preview-stage: radial-gradient(circle at 50% 35%, #f0ebe0, #e3dcd0 90%);
+  --ws-tooltip-bg: rgba(255, 253, 249, 0.98);
+  --ws-topo-grid: rgba(217, 119, 6, 0.14);
+  --ws-topo-surface: #ffffff;
+  --ws-topo-surface-alt: #efeae0;
+  --ws-topo-trace: rgba(217, 119, 6, 0.34);
+  --ws-topo-edge: #d8d0c2;
+  --ws-topo-pcb-top: #ebe5da;
+  --ws-topo-pcb-left: #d6cec0;
+  --ws-topo-pcb-right: #bfb5a4;
+  --ws-topo-metal-top: #faf7f2;
+  --ws-topo-metal-left: #d7cfc2;
+  --ws-topo-metal-right: #b5ab9a;
+  --ws-topo-copper: #b46d24;
+  --ws-scrollbar-track: transparent;
+  --ws-scrollbar-thumb: rgba(180, 83, 9, 0.24);
+  --ws-scrollbar-thumb-hover: rgba(217, 119, 6, 0.52);
+  --ws-select-bg: #fffdf9;
+}

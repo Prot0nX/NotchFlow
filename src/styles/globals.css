@@ -1,0 +1,439 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-family: "Segoe UI Variable", "Segoe UI", "Vazirmatn", system-ui, -apple-system, sans-serif;
+  }
+
+  .notch-body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  .studio-body {
+    margin: 0;
+    padding: 0;
+    background: var(--ws-canvas);
+    color: var(--ws-text-primary);
+    min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+
+  .light {
+    color-scheme: light;
+  }
+
+  select {
+    color-scheme: inherit;
+  }
+
+  select option,
+  select optgroup {
+    background-color: var(--ws-select-bg);
+    color: var(--ws-text-primary);
+  }
+
+  /* Clean native number inputs: remove harsh white WebView2 spinner box.
+     Users can still type directly or nudge with Up/Down arrow keys. */
+  input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  /* Clean theme-matched color swatches */
+  input[type="color"] {
+    -webkit-appearance: none;
+    appearance: none;
+    padding: 0;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+  }
+
+  input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+
+  input[type="color"]::-webkit-color-swatch {
+    border: 1px solid var(--ws-border-strong);
+    border-radius: 6px;
+  }
+
+  /* Refined custom range sliders matching Syntrix & Carbon Amber tokens */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--ws-grid-line);
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--ws-accent);
+    border: 2px solid var(--ws-select-bg);
+    box-shadow: 0 0 0 1px var(--ws-border-strong);
+    transition-property: transform, background-color, box-shadow;
+    transition-duration: 140ms;
+    transition-timing-function: ease-out;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.14);
+    background: var(--ws-accent-bright);
+  }
+
+  input[type="range"]:focus-visible {
+    outline: 2px solid var(--ws-accent-bright);
+    outline-offset: 4px;
+  }
+
+  /* Theme-matched slim scrollbars across all windows & skins (WebView2 / Chromium).
+     Standard scrollbar-width/color are scoped via @supports so Chromium honors ::-webkit-scrollbar
+     without rendering native white scrollbar tracks or arrow buttons. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--ws-scrollbar-thumb) var(--ws-scrollbar-track);
+    }
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--ws-scrollbar-track);
+    border-radius: 999px;
+    margin: 4px 0;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--ws-scrollbar-thumb);
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background-clip: content-box;
+    transition-property: background-color;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ws-scrollbar-thumb-hover);
+  }
+
+  *::-webkit-scrollbar-thumb:active {
+    background-color: var(--ws-accent);
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.telemetry-value {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* ===== DESKTOP NOTCH SHELL (Independent from Studio/Analytics theme) ===== */
+.notch-shell {
+  background-color: var(--surface-notch);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-notch);
+  transition-property: transform, opacity, background-color, border-color;
+  transition-duration: var(--dur-mid);
+  transition-timing-function: var(--ease-out-quart);
+}
+
+.notch-btn {
+  min-width: 32px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-inner);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition-property: transform, opacity, background-color, border-color, color;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: ease-out;
+}
+
+.notch-btn:hover {
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.notch-btn:active {
+  transform: scale(0.96);
+}
+
+.notch-btn:focus-visible {
+  outline: 2px solid var(--accent-cpu);
+  outline-offset: 2px;
+}
+
+/* ===== DUAL-COLORWAY WORKSPACE PRIMITIVES (Studio & Analytics) ===== */
+.ws-shell {
+  min-height: 100vh;
+  background-color: var(--ws-canvas);
+  background-image: var(--ws-canvas-bg);
+  color: var(--ws-text-primary);
+  transition-property: background-color, color;
+  transition-duration: var(--dur-mid);
+  transition-timing-function: var(--ease-out-quart);
+}
+
+.ws-card {
+  border-radius: var(--ws-radius-card);
+  border: 1px solid var(--ws-border);
+  background: var(--ws-card);
+  box-shadow: var(--ws-shadow-card);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition-property: background-color, border-color, box-shadow;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out-quart);
+}
+
+.ws-tile {
+  border-radius: var(--ws-radius-tile);
+  border: 1px solid var(--ws-border);
+  background: var(--ws-tile);
+  transition-property: background-color, border-color, box-shadow, transform;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out-quart);
+}
+
+.dark .ws-glow-emerald {
+  border-color: rgba(16, 185, 129, 0.34);
+  background-image: radial-gradient(circle at 88% 85%, rgba(16, 185, 129, 0.22), transparent 62%);
+}
+
+.dark .ws-glow-amber {
+  border-color: rgba(245, 158, 11, 0.34);
+  background-image: radial-gradient(circle at 88% 82%, rgba(245, 158, 11, 0.22), transparent 64%);
+}
+
+.dark .ws-glow-cyan {
+  border-color: rgba(34, 211, 238, 0.34);
+  background-image: radial-gradient(circle at 88% 82%, rgba(34, 211, 238, 0.22), transparent 64%);
+}
+
+.dark .ws-glow-blue {
+  border-color: rgba(59, 130, 246, 0.36);
+  background-image: radial-gradient(circle at 88% 84%, rgba(59, 130, 246, 0.24), transparent 66%);
+}
+
+.dark .ws-glow-violet {
+  border-color: rgba(168, 85, 247, 0.36);
+  background-image: radial-gradient(circle at 88% 82%, rgba(168, 85, 247, 0.24), transparent 64%);
+}
+
+.dark .ws-glow-rose {
+  border-color: rgba(239, 68, 68, 0.42);
+  background-image: radial-gradient(circle at 88% 84%, rgba(239, 68, 68, 0.24), transparent 66%);
+}
+
+.light .ws-glow-emerald {
+  border-color: rgba(4, 120, 87, 0.22);
+  background-image: linear-gradient(145deg, #ffffff 0%, #f1f8f5 100%);
+}
+
+.light .ws-glow-amber {
+  border-color: rgba(180, 83, 9, 0.2);
+  background-image: linear-gradient(145deg, #ffffff 0%, #fbf7ef 100%);
+}
+
+.light .ws-glow-cyan {
+  border-color: rgba(14, 116, 144, 0.2);
+  background-image: linear-gradient(145deg, #ffffff 0%, #f1f8fa 100%);
+}
+
+.light .ws-glow-blue {
+  border-color: rgba(29, 78, 216, 0.18);
+  background-image: linear-gradient(145deg, #ffffff 0%, #f2f5fc 100%);
+}
+
+.light .ws-glow-violet {
+  border-color: rgba(109, 40, 217, 0.18);
+  background-image: linear-gradient(145deg, #ffffff 0%, #f6f3fc 100%);
+}
+
+.light .ws-glow-rose {
+  border-color: rgba(190, 18, 60, 0.22);
+  background-image: linear-gradient(145deg, #ffffff 0%, #fcf2f4 100%);
+}
+
+.ws-hatched-track {
+  background-color: var(--ws-hatch-track);
+  background-image: repeating-linear-gradient(
+    -55deg,
+    transparent,
+    transparent 3px,
+    var(--ws-hatch-stripe) 3px,
+    var(--ws-hatch-stripe) 4.5px
+  );
+}
+
+.ws-pill-bar {
+  border-radius: var(--ws-radius-pill);
+  border: 1px solid var(--ws-border);
+  background: var(--ws-nav-bg);
+  box-shadow: var(--ws-shadow-pill);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.ws-pill-btn {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: var(--ws-radius-pill);
+  border: 1px solid transparent;
+  color: var(--ws-text-secondary);
+  cursor: pointer;
+  transition-property: transform, opacity, background-color, border-color, color, box-shadow;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: ease-out;
+}
+
+.ws-pill-btn:hover {
+  background-color: var(--ws-control-hover);
+  color: var(--ws-text-primary);
+}
+
+.ws-pill-btn:active {
+  transform: scale(0.96);
+}
+
+.ws-pill-btn:focus-visible {
+  outline: 2px solid var(--ws-accent-bright);
+  outline-offset: 2px;
+}
+
+.ws-cta-btn {
+  min-height: 40px;
+  border-radius: var(--ws-radius-pill);
+  border: 1px solid transparent;
+  background-color: var(--ws-accent);
+  color: var(--ws-accent-fg);
+  box-shadow: var(--ws-accent-glow);
+  cursor: pointer;
+  transition-property: transform, opacity, background-color, box-shadow;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: ease-out;
+}
+
+.ws-cta-btn:hover {
+  background-color: var(--ws-accent-bright);
+}
+
+.ws-cta-btn:active {
+  transform: scale(0.96);
+}
+
+.ws-cta-btn:focus-visible {
+  outline: 2px solid var(--ws-accent-bright);
+  outline-offset: 2px;
+}
+
+.studio-control {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: var(--ws-radius-control);
+  border: 1px solid var(--ws-border);
+  background-color: var(--ws-control-bg);
+  color: var(--ws-text-primary);
+  transition-property: transform, opacity, background-color, border-color, color, box-shadow;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: ease-out;
+}
+
+.studio-control:hover {
+  border-color: var(--ws-border-strong);
+  background-color: var(--ws-control-hover);
+}
+
+.studio-control:active {
+  transform: scale(0.97);
+}
+
+.studio-control:focus-visible {
+  outline: 2px solid var(--ws-accent-bright);
+  outline-offset: 2px;
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.skeleton-shimmer {
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-shell,
+  .notch-btn,
+  .studio-control,
+  .ws-shell,
+  .ws-card,
+  .ws-tile,
+  .ws-pill-btn,
+  .ws-cta-btn {
+    transition-duration: 0.01ms !important;
+  }
+  .skeleton-shimmer {
+    animation: none;
+  }
+}
