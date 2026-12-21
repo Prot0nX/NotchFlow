@@ -179,6 +179,7 @@
 }
 
 /* ===== DESKTOP NOTCH SHELL (Independent from Studio/Analytics theme) ===== */
+@layer components {
 .notch-shell {
   background-color: var(--surface-notch);
   color: var(--text-primary);
@@ -342,9 +343,14 @@
   transition-timing-function: ease-out;
 }
 
-.ws-pill-btn:hover {
+.ws-pill-btn:not([aria-current="page"]):hover {
   background-color: var(--ws-control-hover);
   color: var(--ws-text-primary);
+}
+
+.ws-pill-btn[aria-current="page"] {
+  background-color: var(--ws-nav-active-bg);
+  color: var(--ws-nav-active-fg);
 }
 
 .ws-pill-btn:active {
@@ -406,6 +412,7 @@
 .studio-control:focus-visible {
   outline: 2px solid var(--ws-accent-bright);
   outline-offset: 2px;
+}
 }
 
 @keyframes skeleton-pulse {
