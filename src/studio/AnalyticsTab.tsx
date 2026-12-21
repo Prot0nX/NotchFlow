@@ -73,19 +73,19 @@ const RANGE_ORDER: HistoryRange[] = [
 ];
 
 const OVERVIEW_SPANS: Record<string, string> = {
-  capacity: 'lg:col-span-4',
-  topology: 'lg:col-span-5',
-  live_sensors: 'lg:col-span-3',
-  telemetry_chart: 'lg:col-span-7',
-  status_alerts: 'lg:col-span-5',
-  cpu_cores: 'lg:col-span-6',
-  storage_memory: 'lg:col-span-6',
+  capacity: 'lg:col-span-4 lg:row-span-2',
+  topology: 'lg:col-span-5 min-h-[290px]',
+  live_sensors: 'lg:col-span-3 min-h-[290px]',
+  telemetry_chart: 'lg:col-span-5 min-h-[280px]',
+  status_alerts: 'lg:col-span-3 min-h-[280px]',
+  cpu_cores: 'lg:col-span-6 min-h-[260px]',
+  storage_memory: 'lg:col-span-6 min-h-[260px]',
 };
 
 const SENSORS_SPANS: Record<string, string> = {
   hardware_specs: 'lg:col-span-12',
-  sensor_matrix: 'lg:col-span-7',
-  alerts_log: 'lg:col-span-5',
+  sensor_matrix: 'lg:col-span-7 min-h-[320px]',
+  alerts_log: 'lg:col-span-5 min-h-[320px]',
   drives_network: 'lg:col-span-12',
 };
 
@@ -629,7 +629,7 @@ export function AnalyticsTab({
           <BentoCard
             title={t.analytics.capacityTitle}
             icon={<Gauge size={14} />}
-            className="h-full"
+            className="h-full overflow-hidden"
             bodyClassName="flex min-h-0 flex-col justify-between gap-2.5"
           >
             <TickRadialGauge
@@ -779,7 +779,7 @@ export function AnalyticsTab({
             className="h-full"
             bodyClassName="min-h-0"
           >
-            <div className="grid h-full grid-cols-3 gap-2">
+            <div className="grid h-full grid-cols-1 gap-2 sm:grid-cols-3">
               {statusCards.map((card) => {
                 const Icon = card.icon;
                 return (
@@ -1158,7 +1158,7 @@ export function AnalyticsTab({
 
       {/* OVERVIEW VIEW (Customizable Rich Bento Grid) */}
       {view === 'overview' && (
-        <div className="grid min-h-0 flex-1 auto-rows-[minmax(275px,auto)] gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
+        <div className="grid min-h-0 flex-1 content-start gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
           {visibleItems.map((item, idx) => (
             <DraggableWidgetShell
               key={item.id}
@@ -1249,7 +1249,7 @@ export function AnalyticsTab({
 
       {/* SENSORS VIEW (Specs + Searchable Matrix + Drives/NICs + Alerts Log) */}
       {view === 'sensors' && (
-        <div className="grid min-h-0 flex-1 auto-rows-[minmax(140px,auto)] gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
+        <div className="grid min-h-0 flex-1 content-start gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
           {visibleItems.map((item, idx) => (
             <DraggableWidgetShell
               key={item.id}

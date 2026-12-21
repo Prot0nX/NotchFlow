@@ -45,7 +45,7 @@ export function DraggableWidgetShell({
 
   if (!editing) {
     return (
-      <div className={`flex min-h-0 min-w-0 flex-col ${colSpanClass}`} data-testid={`analytics-widget-${id}`}>
+      <div className={`flex min-w-0 flex-col ${colSpanClass}`} data-testid={`analytics-widget-${id}`}>
         {children}
       </div>
     );
@@ -60,7 +60,7 @@ export function DraggableWidgetShell({
       onDragLeave={() => onDragLeave(id)}
       onDrop={(e) => onDrop(id, e)}
       onDragEnd={onDragEnd}
-      className={`group relative flex min-h-0 min-w-0 flex-col rounded-[calc(var(--ws-radius-card)+4px)] border-2 border-dashed p-1.5 transition-colors ${colSpanClass} ${
+      className={`group relative flex min-w-0 flex-col rounded-[calc(var(--ws-radius-card)+4px)] border-2 border-dashed p-1.5 transition-colors ${colSpanClass} ${
         isDragOver
           ? 'border-[var(--ws-accent-bright)] bg-[var(--ws-accent-soft)] ring-2 ring-[var(--ws-accent-bright)]/40'
           : 'border-[var(--ws-border-strong)] bg-[var(--ws-tile)]/40'
