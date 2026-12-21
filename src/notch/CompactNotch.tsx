@@ -16,6 +16,8 @@ interface CompactNotchProps {
   snapshot: HardwareSnapshot | null;
   layout?: NotchLayout;
   ramCleanState?: RamCleanUiState;
+  draggable?: boolean;
+  dragging?: boolean;
   onCleanRam?: () => void;
   onExpand: () => void;
   onOpenStudio: () => void;
@@ -40,6 +42,8 @@ export const CompactNotch = memo(function CompactNotch({
   snapshot,
   layout,
   ramCleanState,
+  draggable = false,
+  dragging = false,
   onCleanRam,
   onExpand,
   onOpenStudio,
@@ -89,7 +93,9 @@ export const CompactNotch = memo(function CompactNotch({
         width: settings.appearance.notch_width_override ?? undefined,
         height: settings.appearance.notch_height_override ?? undefined,
       }}
-      className={`flex cursor-pointer border-0 bg-transparent text-left focus-visible:outline-2 focus-visible:outline-[var(--accent-cpu)] ${
+      className={`flex border-0 bg-transparent text-left focus-visible:outline-2 focus-visible:outline-[var(--accent-cpu)] ${
+        dragging ? 'cursor-grabbing select-none' : draggable ? 'cursor-grab' : 'cursor-pointer'
+      } ${
         vertical ? 'flex-col items-center' : 'flex-row items-center'
       } ${alignmentClass(activeLayout.alignment)}`}
     >

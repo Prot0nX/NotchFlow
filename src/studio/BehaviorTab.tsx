@@ -1,5 +1,5 @@
 import { Sliders, Sparkles } from 'lucide-react';
-import type { AppSettings } from '../types';
+import type { AppSettings, FullscreenBehavior } from '../types';
 import { useI18n } from '../i18n';
 import { BentoCard, ToggleSwitch } from '../components/ui/WorkspacePrimitives';
 
@@ -18,11 +18,18 @@ export function BehaviorTab({ settings, onPatch }: BehaviorTabProps) {
     ['expand_on_hover', t.studio.expandHover],
     ['expand_on_click', t.studio.expandClick],
     ['keep_expanded', t.studio.keepExpanded],
-    ['hide_on_fullscreen', t.studio.hideFullscreen],
     ['auto_hide', t.studio.autoHide],
     ['click_through_mode', t.studio.clickThrough],
     ['start_with_windows', t.studio.startWindows],
   ] as const;
+
+  const fullscreenModes: ReadonlyArray<[FullscreenBehavior, string]> = [
+    ['always_show', t.studio.fullscreenAlwaysShow],
+    ['auto_hide', t.studio.fullscreenAutoHide],
+    ['hide', t.studio.fullscreenHide],
+  ];
+  const activeFullscreenBehavior: FullscreenBehavior =
+    settings.fullscreen_behavior ?? (settings.hide_on_fullscreen ? 'hide' : 'always_show');
 
   return (
     <BentoCard
@@ -52,6 +59,42 @@ export function BehaviorTab({ settings, onPatch }: BehaviorTabProps) {
               </div>
             );
           })}
+        </div>
+
+        <div
+          data-testid="fullscreen-behavior-selector"
+          className={`ws-tile flex flex-col gap-2.5 p-4 sm:flex-row sm:items-center sm:justify-between ${
+            activeFullscreenBehavior !== 'always_show' ? 'ws-glow-emerald' : ''
+          }`}
+        >
+          <span className="text-sm font-medium text-[var(--ws-text-primary)]">
+            {t.studio.fullscreenBehavior}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {fullscreenModes.map(([mode, label]) => {
+              const selected = activeFullscreenBehavior === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() =>
+                    onPatch({
+                      fullscreen_behavior: mode,
+                      hide_on_fullscreen: mode !== 'always_show',
+                    })
+                  }
+                  className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    selected
+                      ? 'border-[var(--ws-accent)]/60 bg-[var(--ws-accent)]/20 text-[var(--ws-text-primary)]'
+                      : 'border-white/10 bg-white/[0.04] text-[var(--ws-text-secondary)] hover:bg-white/[0.08]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <section

@@ -1,5 +1,6 @@
 import { Monitor, Move, RotateCcw } from 'lucide-react';
 import type { AppSettings, EdgeOffset, MonitorInfo, NotchPosition } from '../types';
+import { getEdgeSlideAxis, resolveEdgeRatio } from '../lib/edgePosition';
 import { useI18n } from '../i18n';
 import { BentoCard, ToggleSwitch } from '../components/ui/WorkspacePrimitives';
 
@@ -39,7 +40,13 @@ export function PositionTab({
     offset_y: 0,
     custom_x: null,
     custom_y: null,
+    edge_ratio: null,
   };
+  const axis = getEdgeSlideAxis(settings.position);
+  const edgeRatioPct = Math.round(resolveEdgeRatio(settings.position, current) * 100);
+  const startLabel =
+    axis === 'vertical' ? t.studio.edgeStartVertical : t.studio.edgeStartHorizontal;
+  const endLabel = axis === 'vertical' ? t.studio.edgeEndVertical : t.studio.edgeEndHorizontal;
 
   const patchOffset = (partial: Partial<EdgeOffset>) => {
     onPatch({
@@ -107,6 +114,40 @@ export function PositionTab({
               ))}
             </select>
           </label>
+
+          {axis !== 'free' && (
+            <div className="space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="edge-position-slider"
+                  className="font-medium text-[var(--ws-text-secondary)]"
+                >
+                  {t.studio.edgePosition}
+                </label>
+                <span className="telemetry-value font-semibold text-[var(--ws-text-primary)]">
+                  {edgeRatioPct}%
+                  {edgeRatioPct === 50 ? ` · ${t.studio.edgeCenter}` : ''}
+                </span>
+              </div>
+              <input
+                id="edge-position-slider"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={edgeRatioPct}
+                onChange={(e) => patchOffset({ edge_ratio: Number(e.target.value) / 100 })}
+                className="w-full accent-[var(--ws-accent)]"
+              />
+              <div className="flex items-center justify-between text-[11px] text-[var(--ws-text-secondary)]">
+                <span>{startLabel}</span>
+                <span>{endLabel}</span>
+              </div>
+              <p className="text-[11px] leading-relaxed text-[var(--ws-text-secondary)]">
+                {t.studio.dragHint}
+              </p>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1 text-xs">

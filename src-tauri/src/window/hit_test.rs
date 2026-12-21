@@ -22,6 +22,7 @@ const PROXIMITY_MARGIN_PX: i32 = 48;
 const SAFETY_MARGIN_PX: i32 = 6;
 
 static FORCE_CLICK_THROUGH: AtomicBool = AtomicBool::new(false);
+static IS_DRAGGING: AtomicBool = AtomicBool::new(false);
 static CURRENT_HIT_RECT: Mutex<HitRect> = Mutex::new(HitRect {
     x: 0.0,
     y: 0.0,
@@ -33,6 +34,14 @@ static CURRENT_HIT_RECT: Mutex<HitRect> = Mutex::new(HitRect {
 // ===== CORE LOGIC =====
 pub fn set_force_click_through(on: bool) {
     FORCE_CLICK_THROUGH.store(on, Ordering::SeqCst);
+}
+
+pub fn set_dragging(dragging: bool) {
+    IS_DRAGGING.store(dragging, Ordering::SeqCst);
+}
+
+pub fn should_ignore_cursor(force_click_through: bool, is_dragging: bool, is_inside: bool) -> bool {
+    !is_dragging && (force_click_through || !is_inside)
 }
 
 pub fn update_hit_rect(rect: HitRect) {
@@ -124,7 +133,11 @@ pub fn start_poller(app: AppHandle) {
                     );
                     let rect = CURRENT_HIT_RECT.lock().map(|g| *g).unwrap_or_default();
                     let inside = point_inside_hit_rect(cx, cy, pos.x, pos.y, rect);
-                    let ignore = FORCE_CLICK_THROUGH.load(Ordering::SeqCst) || !inside;
+                    let ignore = should_ignore_cursor(
+                        FORCE_CLICK_THROUGH.load(Ordering::SeqCst),
+                        IS_DRAGGING.load(Ordering::SeqCst),
+                        inside,
+                    );
                     (inside, ignore)
                 } else {
                     next_sleep_ms = IDLE_POLL_MS;
@@ -176,5 +189,14 @@ mod tests {
         assert_eq!(select_poll_interval_ms(1050, 200, 1000, 100, 300, 400), ACTIVE_POLL_MS);
         assert_eq!(select_poll_interval_ms(960, 200, 1000, 100, 300, 400), ACTIVE_POLL_MS);
         assert_eq!(select_poll_interval_ms(200, 200, 1000, 100, 300, 400), IDLE_POLL_MS);
+    }
+
+    #[test]
+    fn dragging_bypasses_ignore_cursor_events() {
+        assert!(!should_ignore_cursor(false, true, false));
+        assert!(!should_ignore_cursor(true, true, false));
+        assert!(should_ignore_cursor(false, false, false));
+        assert!(should_ignore_cursor(true, false, true));
+        assert!(!should_ignore_cursor(false, false, true));
     }
 }

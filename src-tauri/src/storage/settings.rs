@@ -6,6 +6,15 @@ use std::collections::BTreeMap;
 
 // ===== TYPES / ENUMS / INTERFACES =====
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum FullscreenBehavior {
+    AlwaysShow,
+    #[default]
+    AutoHide,
+    Hide,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemeMode {
     #[default]
@@ -306,6 +315,8 @@ pub struct AppSettings {
     pub keep_expanded: bool,
     pub hide_on_fullscreen: bool,
     #[serde(default)]
+    pub fullscreen_behavior: Option<FullscreenBehavior>,
+    #[serde(default)]
     pub auto_hide: bool,
     pub click_through_mode: bool,
     pub start_with_windows: bool,
@@ -367,6 +378,7 @@ impl Default for AppSettings {
             expand_on_click: true,
             keep_expanded: false,
             hide_on_fullscreen: true,
+            fullscreen_behavior: Some(FullscreenBehavior::AutoHide),
             auto_hide: false,
             click_through_mode: false,
             start_with_windows: false,
@@ -532,7 +544,26 @@ impl AppSettings {
         ap.animation_duration_ms = ap.animation_duration_ms.clamp(0, 600);
         ap.notch_width_override = ap.notch_width_override.map(|w| w.clamp(60, 480));
         ap.notch_height_override = ap.notch_height_override.map(|h| h.clamp(40, 600));
+
+        let resolved_fullscreen = self.resolved_fullscreen_behavior();
+        self.fullscreen_behavior = Some(resolved_fullscreen);
+        self.hide_on_fullscreen = resolved_fullscreen != FullscreenBehavior::AlwaysShow;
+
+        for offset in self.position_offsets.values_mut() {
+            offset.edge_ratio = match offset.edge_ratio {
+                Some(r) if r.is_finite() => Some(r.clamp(0.0, 1.0)),
+                _ => None,
+            };
+        }
         Ok(())
+    }
+
+    pub fn resolved_fullscreen_behavior(&self) -> FullscreenBehavior {
+        self.fullscreen_behavior.unwrap_or(if self.hide_on_fullscreen {
+            FullscreenBehavior::Hide
+        } else {
+            FullscreenBehavior::AlwaysShow
+        })
     }
 
     pub fn current_offset(&self) -> EdgeOffset {
@@ -689,5 +720,80 @@ mod tests {
         assert!(s.validate_and_clamp().is_ok());
         assert_eq!(s.ram_auto_clean_threshold_pct, 95);
         assert_eq!(s.ram_auto_clean_cooldown_secs, 3600);
+    }
+
+    #[test]
+    fn edge_ratio_defaults_compat_and_clamping() {
+        let mut s = AppSettings::default();
+        s.position_offsets.insert(
+            "primary::right_edge".into(),
+            EdgeOffset {
+                offset_x: 0,
+                offset_y: 0,
+                custom_x: None,
+                custom_y: None,
+                edge_ratio: Some(-0.5),
+            },
+        );
+        s.position_offsets.insert(
+            "primary::top_center".into(),
+            EdgeOffset {
+                offset_x: 0,
+                offset_y: 0,
+                custom_x: None,
+                custom_y: None,
+                edge_ratio: Some(1.8),
+            },
+        );
+        s.position_offsets.insert(
+            "primary::left_edge".into(),
+            EdgeOffset {
+                offset_x: 0,
+                offset_y: 0,
+                custom_x: None,
+                custom_y: None,
+                edge_ratio: Some(f64::NAN),
+            },
+        );
+        assert!(s.validate_and_clamp().is_ok());
+        assert_eq!(s.position_offsets["primary::right_edge"].edge_ratio, Some(0.0));
+        assert_eq!(s.position_offsets["primary::top_center"].edge_ratio, Some(1.0));
+        assert_eq!(s.position_offsets["primary::left_edge"].edge_ratio, None);
+
+        let legacy: EdgeOffset =
+            serde_json::from_str(r#"{"offset_x":0,"offset_y":0,"custom_x":null,"custom_y":null}"#)
+                .expect("legacy EdgeOffset compat");
+        assert_eq!(legacy.edge_ratio, None);
+    }
+
+    #[test]
+    fn fullscreen_behavior_defaults_and_legacy_migration() {
+        assert_eq!(
+            AppSettings::default().resolved_fullscreen_behavior(),
+            FullscreenBehavior::AutoHide
+        );
+
+        let mut legacy_hide = serde_json::to_value(AppSettings::default()).unwrap();
+        let obj_hide = legacy_hide.as_object_mut().unwrap();
+        obj_hide.remove("fullscreen_behavior");
+        obj_hide.insert("hide_on_fullscreen".into(), serde_json::Value::Bool(true));
+        let mut parsed_hide: AppSettings = serde_json::from_value(legacy_hide).unwrap();
+        assert_eq!(parsed_hide.resolved_fullscreen_behavior(), FullscreenBehavior::Hide);
+        parsed_hide.validate_and_clamp().unwrap();
+        assert_eq!(parsed_hide.fullscreen_behavior, Some(FullscreenBehavior::Hide));
+        assert!(parsed_hide.hide_on_fullscreen);
+
+        let mut legacy_show = serde_json::to_value(AppSettings::default()).unwrap();
+        let obj_show = legacy_show.as_object_mut().unwrap();
+        obj_show.remove("fullscreen_behavior");
+        obj_show.insert("hide_on_fullscreen".into(), serde_json::Value::Bool(false));
+        let mut parsed_show: AppSettings = serde_json::from_value(legacy_show).unwrap();
+        assert_eq!(
+            parsed_show.resolved_fullscreen_behavior(),
+            FullscreenBehavior::AlwaysShow
+        );
+        parsed_show.validate_and_clamp().unwrap();
+        assert_eq!(parsed_show.fullscreen_behavior, Some(FullscreenBehavior::AlwaysShow));
+        assert!(!parsed_show.hide_on_fullscreen);
     }
 }

@@ -288,15 +288,22 @@ impl Database {
                         offset_y: row.get(3)?,
                         custom_x: row.get(4)?,
                         custom_y: row.get(5)?,
+                        edge_ratio: None,
                     },
                 ))
             })
             .map_err(|e| format!("Failed to query monitor_positions: {e}"))?;
 
         for row in rows.flatten() {
-            settings
-                .position_offsets
-                .insert(format!("{}::{}", row.0, row.1), row.2);
+            let key = format!("{}::{}", row.0, row.1);
+            let mut offset = row.2;
+            if offset.edge_ratio.is_none() {
+                offset.edge_ratio = settings
+                    .position_offsets
+                    .get(&key)
+                    .and_then(|existing| existing.edge_ratio);
+            }
+            settings.position_offsets.insert(key, offset);
         }
 
         let _ = settings.validate_and_clamp();
@@ -623,6 +630,7 @@ mod tests {
             offset_y: 8,
             custom_x: None,
             custom_y: None,
+            edge_ratio: Some(0.25),
         });
         db.save_settings(&s).expect("save settings");
 
@@ -632,6 +640,7 @@ mod tests {
         assert_eq!(loaded.position, NotchPosition::TopCenter);
         assert_eq!(loaded.current_offset().offset_x, 12);
         assert_eq!(loaded.current_offset().offset_y, 8);
+        assert_eq!(loaded.current_offset().edge_ratio, Some(0.25));
     }
 
     #[test]

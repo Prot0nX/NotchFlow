@@ -1,5 +1,6 @@
 // ===== DEPENDENCIES / IMPORTS =====
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::storage::settings::FullscreenBehavior;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -18,16 +19,70 @@ pub enum FullscreenReading {
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 const RECT_SLACK_PX: i32 = 4;
 
+const BEHAVIOR_ALWAYS_SHOW: u8 = 0;
+const BEHAVIOR_AUTO_HIDE: u8 = 1;
+const BEHAVIOR_HIDE: u8 = 2;
+
 static FULLSCREEN_ACTIVE: AtomicBool = AtomicBool::new(false);
-static HIDE_ON_FULLSCREEN: AtomicBool = AtomicBool::new(true);
+static FULLSCREEN_BEHAVIOR: AtomicU8 = AtomicU8::new(BEHAVIOR_AUTO_HIDE);
 
 // ===== CORE LOGIC =====
 pub fn is_fullscreen_active() -> bool {
     FULLSCREEN_ACTIVE.load(Ordering::SeqCst)
 }
 
-pub fn set_hide_on_fullscreen(hide: bool) {
-    HIDE_ON_FULLSCREEN.store(hide, Ordering::SeqCst);
+fn behavior_to_code(behavior: FullscreenBehavior) -> u8 {
+    match behavior {
+        FullscreenBehavior::AlwaysShow => BEHAVIOR_ALWAYS_SHOW,
+        FullscreenBehavior::AutoHide => BEHAVIOR_AUTO_HIDE,
+        FullscreenBehavior::Hide => BEHAVIOR_HIDE,
+    }
+}
+
+fn code_to_behavior(code: u8) -> FullscreenBehavior {
+    match code {
+        BEHAVIOR_ALWAYS_SHOW => FullscreenBehavior::AlwaysShow,
+        BEHAVIOR_HIDE => FullscreenBehavior::Hide,
+        _ => FullscreenBehavior::AutoHide,
+    }
+}
+
+pub fn get_fullscreen_behavior() -> FullscreenBehavior {
+    code_to_behavior(FULLSCREEN_BEHAVIOR.load(Ordering::SeqCst))
+}
+
+pub fn should_hide_window_on_fullscreen(behavior: FullscreenBehavior) -> bool {
+    matches!(behavior, FullscreenBehavior::Hide)
+}
+
+pub fn should_emit_fullscreen_active(behavior: FullscreenBehavior) -> bool {
+    matches!(
+        behavior,
+        FullscreenBehavior::AutoHide | FullscreenBehavior::Hide
+    )
+}
+
+pub fn set_fullscreen_behavior(app: &AppHandle, behavior: FullscreenBehavior) {
+    FULLSCREEN_BEHAVIOR.store(behavior_to_code(behavior), Ordering::SeqCst);
+    if is_fullscreen_active() {
+        let _ = app.emit_to(
+            "notch",
+            "window://fullscreen",
+            should_emit_fullscreen_active(behavior),
+        );
+        if let Some(w) = app.get_webview_window("notch") {
+            if should_hide_window_on_fullscreen(behavior) {
+                let _ = w.hide();
+            } else {
+                let _ = w.show();
+                if crate::window::topmost::is_enabled() {
+                    crate::window::topmost::reassert_topmost(&w);
+                } else {
+                    crate::window::topmost::clear_topmost(&w);
+                }
+            }
+        }
+    }
 }
 
 pub fn same_rect(a: Rect, b: Rect) -> bool {
@@ -139,11 +194,20 @@ pub fn start_watcher(app: AppHandle) {
                 FullscreenReading::Full(_) => {
                     let prev = FULLSCREEN_ACTIVE.swap(true, Ordering::SeqCst);
                     if !prev {
-                        let should_hide = HIDE_ON_FULLSCREEN.load(Ordering::SeqCst);
-                        let _ = app.emit_to("notch", "window://fullscreen", should_hide);
-                        if should_hide {
-                            if let Some(w) = app.get_webview_window("notch") {
+                        let behavior = get_fullscreen_behavior();
+                        let _ = app.emit_to(
+                            "notch",
+                            "window://fullscreen",
+                            should_emit_fullscreen_active(behavior),
+                        );
+                        if let Some(w) = app.get_webview_window("notch") {
+                            if should_hide_window_on_fullscreen(behavior) {
                                 let _ = w.hide();
+                            } else if behavior == FullscreenBehavior::AutoHide {
+                                let _ = w.show();
+                                if crate::window::topmost::is_enabled() {
+                                    crate::window::topmost::reassert_topmost(&w);
+                                }
                             }
                         }
                     }
@@ -203,5 +267,17 @@ mod tests {
             classify_window("Chrome_WidgetWin_1", false, (0, 0, 1922, 1080), mon, false),
             FullscreenReading::Full(mon)
         );
+    }
+
+    #[test]
+    fn fullscreen_behavior_rules_match_all_modes() {
+        assert!(!should_hide_window_on_fullscreen(FullscreenBehavior::AlwaysShow));
+        assert!(!should_emit_fullscreen_active(FullscreenBehavior::AlwaysShow));
+
+        assert!(!should_hide_window_on_fullscreen(FullscreenBehavior::AutoHide));
+        assert!(should_emit_fullscreen_active(FullscreenBehavior::AutoHide));
+
+        assert!(should_hide_window_on_fullscreen(FullscreenBehavior::Hide));
+        assert!(should_emit_fullscreen_active(FullscreenBehavior::Hide));
     }
 }

@@ -95,11 +95,37 @@ pub fn set_custom_position(
             offset_y: 0,
             custom_x: Some(x),
             custom_y: Some(y),
+            edge_ratio: None,
         });
     })?;
     apply_runtime_window_settings(&app, &updated);
     let _ = app.emit("settings://updated", &updated);
     Ok(updated)
+}
+
+#[tauri::command]
+pub fn set_edge_ratio(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ratio: f64,
+) -> Result<AppSettings, String> {
+    let clamped = if ratio.is_finite() {
+        ratio.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let updated = state.update_settings(|s| {
+        let mut current = s.current_offset();
+        current.edge_ratio = Some(clamped);
+        s.set_current_offset(current);
+    })?;
+    let _ = app.emit("settings://updated", &updated);
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn set_notch_dragging(dragging: bool) {
+    hit_test::set_dragging(dragging);
 }
 
 #[tauri::command]
@@ -489,7 +515,7 @@ fn get_settings_snapshot(state: &State<'_, AppState>) -> AppSettings {
 
 pub fn apply_runtime_window_settings(app: &AppHandle, settings: &AppSettings) {
     topmost::apply_always_on_top(app, settings.always_on_top);
-    fullscreen::set_hide_on_fullscreen(settings.hide_on_fullscreen);
+    fullscreen::set_fullscreen_behavior(app, settings.resolved_fullscreen_behavior());
     hit_test::set_force_click_through(settings.click_through_mode);
     studio::sync_theme(app, settings.studio_theme);
     analytics::sync_theme(app, settings.studio_theme);

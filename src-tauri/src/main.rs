@@ -122,6 +122,8 @@ fn main() {
             commands::get_monitors,
             commands::set_position,
             commands::set_custom_position,
+            commands::set_edge_ratio,
+            commands::set_notch_dragging,
             commands::reset_position,
             commands::update_hit_rect,
             commands::open_studio,

@@ -152,11 +152,18 @@ export function SystemPage({
     ['expand_on_hover', t.studio.expandHover],
     ['expand_on_click', t.studio.expandClick],
     ['keep_expanded', t.studio.keepExpanded],
-    ['hide_on_fullscreen', t.studio.hideFullscreen],
     ['auto_hide', t.studio.autoHide],
     ['click_through_mode', t.studio.clickThrough],
     ['start_with_windows', t.studio.startWindows],
   ] as const;
+
+  const fullscreenModes = [
+    ['always_show', t.studio.fullscreenAlwaysShow],
+    ['auto_hide', t.studio.fullscreenAutoHide],
+    ['hide', t.studio.fullscreenHide],
+  ] as const;
+  const activeFullscreenBehavior =
+    settings.fullscreen_behavior ?? (settings.hide_on_fullscreen ? 'hide' : 'always_show');
 
   return (
     <div className="grid h-full min-h-0 gap-3 lg:grid-cols-12" data-testid="system-page">
@@ -640,25 +647,61 @@ export function SystemPage({
           className="shrink-0"
           testId="behavior-card"
         >
-          <div className="grid grid-cols-2 gap-1.5">
-            {behaviorToggles.map(([key, label]) => {
-              const active = settings[key];
-              return (
-                <div
-                  key={key}
-                  className={`ws-tile flex min-h-[38px] items-center justify-between gap-1.5 px-2.5 text-[10.5px] font-medium text-[var(--ws-text-primary)] ${
-                    active ? 'ws-glow-emerald' : ''
-                  }`}
-                >
-                  <span className="truncate">{label}</span>
-                  <ToggleSwitch
-                    ariaLabel={label}
-                    checked={active}
-                    onChange={(checked) => onPatch({ [key]: checked })}
-                  />
-                </div>
-              );
-            })}
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
+              {behaviorToggles.map(([key, label]) => {
+                const active = settings[key];
+                return (
+                  <div
+                    key={key}
+                    className={`ws-tile flex min-h-[38px] items-center justify-between gap-1.5 px-2.5 text-[10.5px] font-medium text-[var(--ws-text-primary)] ${
+                      active ? 'ws-glow-emerald' : ''
+                    }`}
+                  >
+                    <span className="truncate">{label}</span>
+                    <ToggleSwitch
+                      ariaLabel={label}
+                      checked={active}
+                      onChange={(checked) => onPatch({ [key]: checked })}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <div
+              className={`ws-tile space-y-1.5 px-2.5 py-2 ${
+                activeFullscreenBehavior !== 'always_show' ? 'ws-glow-emerald' : ''
+              }`}
+            >
+              <div className="text-[10.5px] font-medium text-[var(--ws-text-primary)]">
+                {t.studio.fullscreenBehavior}
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {fullscreenModes.map(([mode, label]) => {
+                  const selected = activeFullscreenBehavior === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        onPatch({
+                          fullscreen_behavior: mode,
+                          hide_on_fullscreen: mode !== 'always_show',
+                        })
+                      }
+                      className={`rounded border px-1.5 py-1 text-[9.5px] font-semibold transition-colors ${
+                        selected
+                          ? 'border-[var(--ws-accent)]/60 bg-[var(--ws-accent)]/20 text-[var(--ws-text-primary)]'
+                          : 'border-white/10 bg-white/[0.04] text-[var(--ws-text-secondary)] hover:bg-white/[0.08]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </BentoCard>
       </div>

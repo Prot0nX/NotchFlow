@@ -10,6 +10,7 @@ export type NotchPosition =
   | 'custom_floating';
 
 export type ThemeMode = 'dark' | 'light' | 'system';
+export type FullscreenBehavior = 'always_show' | 'auto_hide' | 'hide';
 export type StudioSkin = 'syntrix' | 'carbon';
 export type Language = 'en' | 'fa';
 export type TempUnit = 'celsius' | 'fahrenheit';
@@ -308,6 +309,7 @@ export interface EdgeOffset {
   offset_y: number;
   custom_x: number | null;
   custom_y: number | null;
+  edge_ratio?: number | null;
 }
 
 export type AlertMetric =
@@ -437,6 +439,7 @@ export interface AppSettings {
   expand_on_click: boolean;
   keep_expanded: boolean;
   hide_on_fullscreen: boolean;
+  fullscreen_behavior?: FullscreenBehavior;
   auto_hide: boolean;
   click_through_mode: boolean;
   start_with_windows: boolean;
@@ -497,6 +500,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   expand_on_click: true,
   keep_expanded: false,
   hide_on_fullscreen: true,
+  fullscreen_behavior: 'auto_hide',
   auto_hide: false,
   click_through_mode: false,
   start_with_windows: false,

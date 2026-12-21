@@ -67,6 +67,8 @@ pub struct EdgeOffset {
     pub offset_y: i32,
     pub custom_x: Option<i32>,
     pub custom_y: Option<i32>,
+    #[serde(default)]
+    pub edge_ratio: Option<f64>,
 }
 
 // ===== CONFIGURATION =====
@@ -102,25 +104,36 @@ pub fn compute_window_rect(
         )
     };
 
-    let target_w = ((logical_w * scale * clamped_ui).round() as i32)
-        .max(1)
-        .min(bw);
-    let target_h = ((logical_h * scale * clamped_ui).round() as i32)
-        .max(1)
-        .min(bh);
+    let is_vertical_docked = position.is_vertical();
+    let is_horizontal_docked = !is_vertical_docked && position != NotchPosition::CustomFloating;
+
+    let target_w = if is_horizontal_docked {
+        bw
+    } else {
+        ((logical_w * scale * clamped_ui).round() as i32)
+            .max(1)
+            .min(bw)
+    };
+    let target_h = if is_vertical_docked {
+        bh
+    } else {
+        ((logical_h * scale * clamped_ui).round() as i32)
+            .max(1)
+            .min(bh)
+    };
 
     let ox = (offset.offset_x as f64 * scale).round() as i32;
     let oy = (offset.offset_y as f64 * scale).round() as i32;
 
     let (raw_x, raw_y) = match position {
-        NotchPosition::TopCenter => (bx + (bw - target_w) / 2 + ox, by + oy),
-        NotchPosition::TopLeft => (bx + ox, by + oy),
-        NotchPosition::TopRight => (bx + bw - target_w + ox, by + oy),
-        NotchPosition::BottomCenter => (bx + (bw - target_w) / 2 + ox, by + bh - target_h + oy),
-        NotchPosition::BottomLeft => (bx + ox, by + bh - target_h + oy),
-        NotchPosition::BottomRight => (bx + bw - target_w + ox, by + bh - target_h + oy),
-        NotchPosition::LeftEdge => (bx + ox, by + (bh - target_h) / 2 + oy),
-        NotchPosition::RightEdge => (bx + bw - target_w + ox, by + (bh - target_h) / 2 + oy),
+        NotchPosition::TopCenter | NotchPosition::TopLeft | NotchPosition::TopRight => {
+            (bx, by + oy)
+        }
+        NotchPosition::BottomCenter | NotchPosition::BottomLeft | NotchPosition::BottomRight => {
+            (bx, by + bh - target_h + oy)
+        }
+        NotchPosition::LeftEdge => (bx + ox, by),
+        NotchPosition::RightEdge => (bx + bw - target_w + ox, by),
         NotchPosition::CustomFloating => {
             let cx = offset.custom_x.unwrap_or(bx + (bw - target_w) / 2);
             let cy = offset.custom_y.unwrap_or(by + 48);
@@ -286,11 +299,11 @@ mod tests {
             false,
         );
         assert_eq!(w, 570);
-        assert_eq!(h, 960);
+        assert_eq!(h, 1032);
         assert_eq!(x, 1920 + 1920 - 570);
-        assert!(y >= 0);
+        assert_eq!(y, 0);
 
-        // 200% DPI clamps height cleanly to work_height (1032)
+        // 200% DPI keeps full work_height (1032) and scales width
         let m200 = mon_1080p(0, 2.0);
         let (_, _, w2, h2) = compute_window_rect(
             &m200,
@@ -303,6 +316,43 @@ mod tests {
         );
         assert_eq!(w2, 760);
         assert_eq!(h2, 1032);
+    }
+
+    #[test]
+    fn docked_windows_span_full_edge() {
+        let m = mon_1080p(0, 1.5);
+        let offset = EdgeOffset::default();
+
+        for pos in [
+            NotchPosition::TopLeft,
+            NotchPosition::TopCenter,
+            NotchPosition::TopRight,
+            NotchPosition::BottomLeft,
+            NotchPosition::BottomCenter,
+            NotchPosition::BottomRight,
+        ] {
+            let (lw, lh) = pos.logical_window_size();
+            let (x, _y, w, _h) = compute_window_rect(&m, pos, lw, lh, 1.0, &offset, false);
+            assert_eq!(x, m.work_x, "{pos:?} should start at work_x");
+            assert_eq!(w as i32, m.work_width, "{pos:?} should span full work_width");
+        }
+
+        for pos in [NotchPosition::LeftEdge, NotchPosition::RightEdge] {
+            let (lw, lh) = pos.logical_window_size();
+            let (_x, y, _w, h) = compute_window_rect(&m, pos, lw, lh, 1.0, &offset, false);
+            assert_eq!(y, m.work_y, "{pos:?} should start at work_y");
+            assert_eq!(h as i32, m.work_height, "{pos:?} should span full work_height");
+        }
+    }
+
+    #[test]
+    fn edge_offset_edge_ratio_serde_backward_compat() {
+        let legacy: EdgeOffset =
+            serde_json::from_str(r#"{"offset_x":4,"offset_y":8,"custom_x":null,"custom_y":null}"#)
+                .expect("legacy EdgeOffset without edge_ratio");
+        assert_eq!(legacy.edge_ratio, None);
+        assert_eq!(legacy.offset_x, 4);
+        assert_eq!(legacy.offset_y, 8);
     }
 
     #[test]
@@ -328,6 +378,7 @@ mod tests {
             offset_y: 0,
             custom_x: Some(9999),
             custom_y: Some(-500),
+            edge_ratio: None,
         };
         let (x, y, w, _) = compute_window_rect(
             &m,
@@ -355,9 +406,9 @@ mod tests {
             false,
         );
         assert_eq!(w, 475);
-        assert_eq!(h, 800);
+        assert_eq!(h, 1032);
         assert_eq!(x, -1920);
-        assert!(y >= left_mon.work_y);
+        assert_eq!(y, left_mon.work_y);
         assert!(x + w as i32 <= left_mon.work_x + left_mon.work_width);
     }
 }
