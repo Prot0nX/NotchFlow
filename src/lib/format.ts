@@ -94,29 +94,29 @@ export function formatCompactSpeed(
     const bits = safeBytes * 8;
     if (bits >= 1_000_000_000) {
       const g = bits / 1_000_000_000;
-      return `${g >= 10 ? g.toFixed(1) : g.toFixed(2)}G`;
+      return `${g >= 10 ? g.toFixed(1) : g.toFixed(2)}Gb`;
     }
     if (bits >= 1_000_000) {
       const m = bits / 1_000_000;
-      return `${m >= 10 ? m.toFixed(1) : m.toFixed(2)}M`;
+      return `${m >= 10 ? m.toFixed(1) : m.toFixed(2)}Mb`;
     }
     if (bits >= 1_000) {
       const k = bits / 1_000;
-      return `${k >= 10 ? Math.round(k) : k.toFixed(1)}K`;
+      return `${k >= 10 ? Math.round(k) : k.toFixed(1)}Kb`;
     }
     return `${Math.round(bits)}b`;
   }
   if (safeBytes >= 1024 ** 3) {
     const g = safeBytes / 1024 ** 3;
-    return `${g >= 10 ? g.toFixed(1) : g.toFixed(2)}G`;
+    return `${g >= 10 ? g.toFixed(1) : g.toFixed(2)}GB`;
   }
   if (safeBytes >= 1024 ** 2) {
     const m = safeBytes / 1024 ** 2;
-    return `${m >= 10 ? m.toFixed(1) : m.toFixed(2)}M`;
+    return `${m >= 10 ? m.toFixed(1) : m.toFixed(2)}MB`;
   }
   if (safeBytes >= 1024) {
     const k = safeBytes / 1024;
-    return `${k >= 10 ? Math.round(k) : k.toFixed(1)}K`;
+    return `${k >= 10 ? Math.round(k) : k.toFixed(1)}KB`;
   }
   return `${Math.round(safeBytes)}B`;
 }

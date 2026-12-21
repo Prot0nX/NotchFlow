@@ -1,11 +1,23 @@
+@import "@fontsource/vazirmatn/400.css";
+@import "@fontsource/vazirmatn/500.css";
+@import "@fontsource/vazirmatn/600.css";
+@import "@fontsource/vazirmatn/700.css";
 @import "tailwindcss";
 @import "./tokens.css";
 
 @layer base {
+  html,
+  body,
+  button,
+  input,
+  select,
+  textarea {
+    font-family: "Vazirmatn", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    font-family: "Segoe UI Variable", "Segoe UI", "Vazirmatn", system-ui, -apple-system, sans-serif;
   }
 
   .notch-body {

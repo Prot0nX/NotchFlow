@@ -60,17 +60,17 @@ describe('format helpers', () => {
 
     expect(formatCompactSpeed(0, 'bytes_per_sec')).toBe('0B');
     expect(formatCompactSpeed(480, 'bytes_per_sec')).toBe('480B');
-    expect(formatCompactSpeed(2457, 'bytes_per_sec')).toBe('2.4K');
-    expect(formatCompactSpeed(512 * 1024, 'bytes_per_sec')).toBe('512K');
-    expect(formatCompactSpeed(2 * 1024 ** 2, 'bytes_per_sec')).toBe('2.00M');
-    expect(formatCompactSpeed(128.4 * 1024 ** 2, 'bytes_per_sec')).toBe('128.4M');
-    expect(formatCompactSpeed(1.35 * 1024 ** 3, 'bytes_per_sec')).toBe('1.35G');
+    expect(formatCompactSpeed(2457, 'bytes_per_sec')).toBe('2.4KB');
+    expect(formatCompactSpeed(512 * 1024, 'bytes_per_sec')).toBe('512KB');
+    expect(formatCompactSpeed(2 * 1024 ** 2, 'bytes_per_sec')).toBe('2.00MB');
+    expect(formatCompactSpeed(128.4 * 1024 ** 2, 'bytes_per_sec')).toBe('128.4MB');
+    expect(formatCompactSpeed(1.35 * 1024 ** 3, 'bytes_per_sec')).toBe('1.35GB');
     expect(formatCompactSpeed(0, 'bits_per_sec')).toBe('0b');
     expect(formatCompactSpeed(100, 'bits_per_sec')).toBe('800b');
-    expect(formatCompactSpeed(500, 'bits_per_sec')).toBe('4.0K');
-    expect(formatCompactSpeed(50_000, 'bits_per_sec')).toBe('400K');
-    expect(formatCompactSpeed(2_000_000, 'bits_per_sec')).toBe('16.0M');
-    expect(formatCompactSpeed(250_000_000, 'bits_per_sec')).toBe('2.00G');
+    expect(formatCompactSpeed(500, 'bits_per_sec')).toBe('4.0Kb');
+    expect(formatCompactSpeed(50_000, 'bits_per_sec')).toBe('400Kb');
+    expect(formatCompactSpeed(2_000_000, 'bits_per_sec')).toBe('16.0Mb');
+    expect(formatCompactSpeed(250_000_000, 'bits_per_sec')).toBe('2.00Gb');
     expect(formatCompactSpeed(null, 'bits_per_sec')).toBe('N/A');
   });
 
