@@ -8,6 +8,27 @@
 
 ---
 
+## تصاویر محیط برنامه
+
+### استودیوی تحلیل و آمار — فارسی (تم روشن، پوسته `Syntrix`)
+![نمای تحلیل و آمار NotchFlow (فارسی روشن)](assets/screenshots/studio-fa-light-syntrix.png)
+
+### ناچ پویا (`Dynamic Notch`) — حالت فشرده و بازشده
+| ناچ فشرده (بالا مرکز) | داشبورد بازشده سخت‌افزار |
+| :---: | :---: |
+| ![ناچ فشرده](assets/screenshots/notch-compact.png) | ![داشبورد بازشده ناچ](assets/screenshots/notch-expanded.png) |
+
+### نمای انگلیسی، پوسته دوم (`Carbon Amber`) و استودیوی طراحی
+| انگلیسی تیره (پوسته `Syntrix`) | پوسته دوم `Carbon Amber` (تیره) |
+| :---: | :---: |
+| ![نمای انگلیسی تیره Syntrix](assets/screenshots/studio-en-dark-syntrix.png) | ![پوسته Carbon Amber](assets/screenshots/studio-en-dark-carbon.png) |
+
+| صفحه طراحی و ویرایشگر چیدمان (فارسی تیره) |
+| :---: |
+| ![صفحه طراحی فارسی](assets/screenshots/studio-design-fa.png) |
+
+---
+
 ## قابلیت‌های کلیدی (نسخه `v1.0.0`)
 
 - **موتور پنجره ناچ بومی Win32**

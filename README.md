@@ -8,6 +8,27 @@ Built with **Rust + Tauri 2 + Win32 + Tokio + SQLite** and **React 19 + TypeScri
 
 ---
 
+## Screenshots
+
+### Studio Analytics — English Dark (`Syntrix` Skin)
+![NotchFlow Studio Analytics Overview (English Dark - Syntrix)](assets/screenshots/studio-en-dark-syntrix.png)
+
+### Dynamic Notch (Compact & Expanded)
+| Compact Notch (Top Center) | Expanded Hardware Dashboard |
+| :---: | :---: |
+| ![Dynamic Notch Compact](assets/screenshots/notch-compact.png) | ![Dynamic Notch Expanded](assets/screenshots/notch-expanded.png) |
+
+### Second Skin, Persian RTL Light Mode & Layout Studio
+| `Carbon Amber` Skin (English Dark) | Persian RTL Light Mode (`Syntrix`) |
+| :---: | :---: |
+| ![Carbon Amber Skin](assets/screenshots/studio-en-dark-carbon.png) | ![Persian RTL Light Mode](assets/screenshots/studio-fa-light-syntrix.png) |
+
+| Design & Layout Studio (Persian RTL Dark) |
+| :---: |
+| ![Design Studio Persian RTL](assets/screenshots/studio-design-fa.png) |
+
+---
+
 ## Key Features (`v1.0.0`)
 
 - **Win32 Dynamic Notch Engine**
