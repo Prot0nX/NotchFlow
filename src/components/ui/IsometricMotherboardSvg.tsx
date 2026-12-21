@@ -240,15 +240,16 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
   const isSelected = (id: Exclude<TopologyNodeId, 'all'>) => selectedNode === id;
   const isDimmed = (id: Exclude<TopologyNodeId, 'all'>) => selectedNode !== 'all' && selectedNode !== id;
 
-  // Dynamic animation speeds driven by live hardware telemetry
+  // Quantized coarse speed tiers prevent CSS keyframe phase-jumps on every 1s telemetry tick
   const gpuLoad = clamp(telemetry.gpuPct, 0, 100);
-  const cpuLoad = clamp(telemetry.cpuPct, 0, 100);
   const ramLoad = clamp(telemetry.ramPct, 0, 100);
   const fanRpmBoost = telemetry.fanRpm ? clamp(telemetry.fanRpm / 3200, 0.15, 1) : gpuLoad / 100;
-  const fanSpinSec = clamp(1.55 - Math.max(gpuLoad / 100, fanRpmBoost) * 1.12, 0.38, 1.55);
-  const cpuPulseSec = clamp(2.6 - (cpuLoad / 100) * 1.55, 0.85, 2.6);
-  const traceFlowSec = clamp(2.4 - (cpuLoad / 100) * 1.25, 0.9, 2.4);
-  const netPulseSec = telemetry.networkOnline ? 1.3 : 3.2;
+  const fanIntensity = Math.max(gpuLoad / 100, fanRpmBoost);
+  const fanSpinSec = fanIntensity > 0.65 ? 0.55 : fanIntensity > 0.3 ? 0.85 : 1.25;
+  const cpuPulseSec = clamp(telemetry.cpuPct, 0, 100) > 60 ? 1.4 : 2.2;
+  const traceFlowSec = 1.35;
+  const netPulseSec = telemetry.networkOnline ? 0.95 : 2.6;
+  const powerPulseSec = telemetry.powerWatts > 65 ? 0.85 : 1.15;
 
   const mountingHoles: Array<[number, number]> = [
     [4, 4],
@@ -820,7 +821,7 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
           strokeLinecap="round"
           className="mb-cable-pulse"
           style={{
-            animationDuration: `${clamp(2.2 - (telemetry.powerWatts / 120) * 1.1, 0.85, 2.2).toFixed(2)}s`,
+            animationDuration: `${powerPulseSec}s`,
           }}
         />
 
