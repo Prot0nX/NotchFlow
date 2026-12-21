@@ -8,6 +8,7 @@ pub mod lhm_bridge;
 pub mod network;
 pub mod ping;
 pub mod provider;
+pub mod ram_cleaner;
 pub mod storage;
 pub mod system;
 pub mod types;

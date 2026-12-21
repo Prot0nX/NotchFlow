@@ -174,6 +174,12 @@ fn default_history_retention_hours() -> u32 {
 fn default_active_profile_id() -> String {
     "custom".into()
 }
+fn default_ram_auto_clean_threshold_pct() -> u8 {
+    85
+}
+fn default_ram_auto_clean_cooldown_secs() -> u64 {
+    120
+}
 
 impl Default for AppearanceStyle {
     fn default() -> Self {
@@ -330,6 +336,12 @@ pub struct AppSettings {
     #[serde(default = "default_history_retention_hours")]
     pub history_retention_hours: u32,
     #[serde(default)]
+    pub ram_auto_clean_enabled: bool,
+    #[serde(default = "default_ram_auto_clean_threshold_pct")]
+    pub ram_auto_clean_threshold_pct: u8,
+    #[serde(default = "default_ram_auto_clean_cooldown_secs")]
+    pub ram_auto_clean_cooldown_secs: u64,
+    #[serde(default)]
     pub appearance: AppearanceStyle,
     #[serde(default)]
     pub analytics_layout: AnalyticsDashboardLayout,
@@ -376,6 +388,9 @@ impl Default for AppSettings {
             ping_mode: PingMode::Auto,
             history_enabled: true,
             history_retention_hours: default_history_retention_hours(),
+            ram_auto_clean_enabled: false,
+            ram_auto_clean_threshold_pct: default_ram_auto_clean_threshold_pct(),
+            ram_auto_clean_cooldown_secs: default_ram_auto_clean_cooldown_secs(),
             appearance: AppearanceStyle::default(),
             analytics_layout: AnalyticsDashboardLayout::default(),
             sensor_colors: SensorColors::default(),
@@ -455,6 +470,8 @@ impl AppSettings {
         self.polling_interval_ms = self.polling_interval_ms.clamp(250, 10_000);
         self.ui_refresh_ms = self.ui_refresh_ms.clamp(250, 5_000);
         self.history_retention_hours = self.history_retention_hours.clamp(1, 168);
+        self.ram_auto_clean_threshold_pct = self.ram_auto_clean_threshold_pct.clamp(60, 95);
+        self.ram_auto_clean_cooldown_secs = self.ram_auto_clean_cooldown_secs.clamp(30, 3600);
 
         let defaults = SensorColors::default();
         if !is_valid_hex_color(&self.sensor_colors.cpu) {
@@ -644,5 +661,33 @@ mod tests {
             restored.analytics_layout.charts[1].height,
             Some(AnalyticsWidgetHeight::Tall)
         );
+    }
+
+    #[test]
+    fn ram_auto_clean_defaults_compat_and_clamping() {
+        let mut val = serde_json::to_value(AppSettings::default()).unwrap();
+        let obj = val.as_object_mut().unwrap();
+        obj.remove("ram_auto_clean_enabled");
+        obj.remove("ram_auto_clean_threshold_pct");
+        obj.remove("ram_auto_clean_cooldown_secs");
+        let parsed: AppSettings = serde_json::from_value(val).expect("ram auto clean compat");
+        assert!(!parsed.ram_auto_clean_enabled);
+        assert_eq!(parsed.ram_auto_clean_threshold_pct, 85);
+        assert_eq!(parsed.ram_auto_clean_cooldown_secs, 120);
+
+        let mut s = AppSettings {
+            ram_auto_clean_threshold_pct: 10,
+            ram_auto_clean_cooldown_secs: 5,
+            ..Default::default()
+        };
+        assert!(s.validate_and_clamp().is_ok());
+        assert_eq!(s.ram_auto_clean_threshold_pct, 60);
+        assert_eq!(s.ram_auto_clean_cooldown_secs, 30);
+
+        s.ram_auto_clean_threshold_pct = 100;
+        s.ram_auto_clean_cooldown_secs = 9999;
+        assert!(s.validate_and_clamp().is_ok());
+        assert_eq!(s.ram_auto_clean_threshold_pct, 95);
+        assert_eq!(s.ram_auto_clean_cooldown_secs, 3600);
     }
 }

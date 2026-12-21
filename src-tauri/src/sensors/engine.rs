@@ -12,6 +12,7 @@ use crate::sensors::lhm_bridge::fetch_lhm_readings;
 use crate::sensors::network::NetworkCollector;
 use crate::sensors::ping::run_ping_probe;
 use crate::sensors::provider::HardwareCollector;
+use crate::sensors::ram_cleaner::{execute_ram_clean, RamCleanTrigger, RamCleanerState};
 use crate::sensors::storage::StorageCollector;
 use crate::sensors::system::SystemInfoCollector;
 use crate::sensors::types::{
@@ -23,7 +24,7 @@ use crate::storage::layouts::WidgetType;
 use crate::storage::settings::AppSettings;
 use chrono::Utc;
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::RwLock;
@@ -120,6 +121,7 @@ pub fn spawn_engine(
     latest_snapshot: Arc<RwLock<Option<HardwareSnapshot>>>,
     live_ring: Arc<RwLock<VecDeque<HistoryPoint>>>,
     recent_alerts: Arc<RwLock<VecDeque<AlertEvent>>>,
+    ram_cleaner: Arc<Mutex<RamCleanerState>>,
 ) {
     tauri::async_runtime::spawn(async move {
         let mut native = NativeHardwareCollector::new();
@@ -158,6 +160,67 @@ pub fn spawn_engine(
             };
 
             let (mut cpu, ram) = collector.collect_cpu_and_ram();
+            if !cfg.demo_mode
+                && cfg.ram_auto_clean_enabled
+                && ram
+                    .utilization
+                    .value
+                    .is_some_and(|pct| pct >= cfg.ram_auto_clean_threshold_pct as f64)
+            {
+                let should_run = {
+                    let mut cleaner = ram_cleaner.lock().unwrap_or_else(|e| e.into_inner());
+                    cleaner
+                        .try_begin(
+                            RamCleanTrigger::Auto,
+                            Instant::now(),
+                            cfg.ram_auto_clean_cooldown_secs,
+                        )
+                        .is_ok()
+                };
+                if should_run {
+                    let cleaner_arc = Arc::clone(&ram_cleaner);
+                    let app_handle = app.clone();
+                    let threshold = cfg.ram_auto_clean_threshold_pct;
+                    tokio::spawn(async move {
+                        let join_res = tokio::task::spawn_blocking(|| {
+                            execute_ram_clean(RamCleanTrigger::Auto)
+                        })
+                        .await;
+                        match join_res {
+                            Ok(result) => {
+                                {
+                                    let mut cleaner =
+                                        cleaner_arc.lock().unwrap_or_else(|e| e.into_inner());
+                                    cleaner.finish(RamCleanTrigger::Auto, Instant::now());
+                                }
+                                logging::info(
+                                    "ram_cleaner",
+                                    &format!(
+                                        "Auto RAM clean finished (threshold={}%): freed={} bytes, trimmed={}, standby_purged={}, elevated={}, duration_ms={}",
+                                        threshold,
+                                        result.freed_bytes,
+                                        result.trimmed_processes,
+                                        result.standby_purged,
+                                        result.elevated,
+                                        result.duration_ms
+                                    ),
+                                );
+                                let _ = app_handle.emit("ram://cleaned", &result);
+                            }
+                            Err(err) => {
+                                let mut cleaner =
+                                    cleaner_arc.lock().unwrap_or_else(|e| e.into_inner());
+                                cleaner.release_without_timestamp();
+                                logging::warn(
+                                    "ram_cleaner",
+                                    "Auto RAM clean task failed",
+                                    Some(&err.to_string()),
+                                );
+                            }
+                        }
+                    });
+                }
+            }
             let mut gpus = collector.collect_gpus();
             let network_interfaces = collector.collect_network();
 

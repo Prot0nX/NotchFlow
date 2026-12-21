@@ -55,6 +55,26 @@ export interface CpuMetrics {
   power_watts: SensorReading<number>;
 }
 
+export type RamCleanTrigger = 'manual' | 'auto';
+
+export interface RamCleanResult {
+  before_used_bytes: number;
+  after_used_bytes: number;
+  freed_bytes: number;
+  trimmed_processes: number;
+  standby_purged: boolean;
+  elevated: boolean;
+  duration_ms: number;
+  triggered_by: RamCleanTrigger;
+  timestamp_ms: number;
+}
+
+export interface RamCleanUiState {
+  cleaning: boolean;
+  cooldownActive: boolean;
+  lastResult: RamCleanResult | null;
+}
+
 export interface RamMetrics {
   total_bytes: number;
   used_bytes: number;
@@ -438,6 +458,9 @@ export interface AppSettings {
   ping_mode: PingMode;
   history_enabled: boolean;
   history_retention_hours: number;
+  ram_auto_clean_enabled: boolean;
+  ram_auto_clean_threshold_pct: number;
+  ram_auto_clean_cooldown_secs: number;
   appearance: AppearanceStyle;
   analytics_layout?: AnalyticsDashboardLayout;
   sensor_colors: SensorColors;
@@ -505,6 +528,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ping_mode: 'auto',
   history_enabled: true,
   history_retention_hours: 24,
+  ram_auto_clean_enabled: false,
+  ram_auto_clean_threshold_pct: 85,
+  ram_auto_clean_cooldown_secs: 120,
   appearance: {
     custom_bg_color: null,
     accent_color: '#38BDF8',

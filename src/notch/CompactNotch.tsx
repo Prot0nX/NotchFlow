@@ -5,6 +5,7 @@ import {
   type HardwareSnapshot,
   type LayoutAlignment,
   type NotchLayout,
+  type RamCleanUiState,
 } from '../types';
 import { isVerticalPosition } from '../lib/format';
 import { useI18n } from '../i18n';
@@ -14,6 +15,8 @@ interface CompactNotchProps {
   settings: AppSettings;
   snapshot: HardwareSnapshot | null;
   layout?: NotchLayout;
+  ramCleanState?: RamCleanUiState;
+  onCleanRam?: () => void;
   onExpand: () => void;
   onOpenStudio: () => void;
 }
@@ -36,6 +39,8 @@ export const CompactNotch = memo(function CompactNotch({
   settings,
   snapshot,
   layout,
+  ramCleanState,
+  onCleanRam,
   onExpand,
   onOpenStudio,
 }: CompactNotchProps) {
@@ -65,9 +70,16 @@ export const CompactNotch = memo(function CompactNotch({
   }
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onExpand}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onExpand();
+        }
+      }}
       data-testid="compact-notch"
       data-orientation={vertical ? 'vertical' : 'horizontal'}
       data-layout-id={activeLayout.id}
@@ -94,8 +106,10 @@ export const CompactNotch = memo(function CompactNotch({
           settings={settings}
           snapshot={snapshot}
           vertical={vertical}
+          ramCleanState={ramCleanState}
+          onCleanRam={onCleanRam}
         />
       ))}
-    </button>
+    </div>
   );
 });

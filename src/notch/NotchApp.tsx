@@ -10,6 +10,7 @@ import {
   type HardwareSnapshot,
   type NotchLayout,
   type NotchPosition,
+  type RamCleanResult,
 } from '../types';
 import { isTauriRuntime, isVerticalPosition } from '../lib/format';
 import { I18nProvider } from '../i18n';
@@ -61,9 +62,14 @@ export function NotchApp() {
   const [fullscreenFolded, setFullscreenFolded] = useState(false);
   const [activeAlert, setActiveAlert] = useState<AlertEvent | null>(null);
   const [alertExpandActive, setAlertExpandActive] = useState(false);
+  const [cleaningRam, setCleaningRam] = useState(false);
+  const [ramCooldownActive, setRamCooldownActive] = useState(false);
+  const [ramCleanFeedback, setRamCleanFeedback] = useState<RamCleanResult | null>(null);
 
   const shellRef = useRef<HTMLDivElement | null>(null);
   const alertTimerRef = useRef<number | null>(null);
+  const ramFeedbackTimerRef = useRef<number | null>(null);
+  const ramCooldownTimerRef = useRef<number | null>(null);
 
   const isExpanded =
     !fullscreenFolded &&
@@ -94,6 +100,58 @@ export function NotchApp() {
       },
     }).catch(() => {});
   }, []);
+
+  const showRamCleanFeedback = useCallback((result: RamCleanResult) => {
+    setRamCleanFeedback(result);
+    if (ramFeedbackTimerRef.current !== null) {
+      window.clearTimeout(ramFeedbackTimerRef.current);
+    }
+    ramFeedbackTimerRef.current = window.setTimeout(() => {
+      setRamCleanFeedback(null);
+      ramFeedbackTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  const startRamCooldown = useCallback(() => {
+    setRamCooldownActive(true);
+    if (ramCooldownTimerRef.current !== null) {
+      window.clearTimeout(ramCooldownTimerRef.current);
+    }
+    ramCooldownTimerRef.current = window.setTimeout(() => {
+      setRamCooldownActive(false);
+      ramCooldownTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  const handleCleanRam = useCallback(async () => {
+    if (cleaningRam || ramCooldownActive) return;
+    setCleaningRam(true);
+    try {
+      if (isTauriRuntime()) {
+        const result = await invoke<RamCleanResult>('clean_ram');
+        showRamCleanFeedback(result);
+        startRamCooldown();
+      } else {
+        const previewResult: RamCleanResult = {
+          before_used_bytes: 8_589_934_592,
+          after_used_bytes: 7_301_444_404,
+          freed_bytes: 1_288_490_188,
+          trimmed_processes: 16,
+          standby_purged: false,
+          elevated: false,
+          duration_ms: 120,
+          triggered_by: 'manual',
+          timestamp_ms: Date.now(),
+        };
+        showRamCleanFeedback(previewResult);
+        startRamCooldown();
+      }
+    } catch {
+      // Backend cooldown/concurrency guard errors are safely ignored in the UI.
+    } finally {
+      setCleaningRam(false);
+    }
+  }, [cleaningRam, ramCooldownActive, showRamCleanFeedback, startRamCooldown]);
 
   const fetchInitial = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -147,9 +205,22 @@ export function NotchApp() {
       }, Math.max(2, ev.payload.duration_secs) * 1000);
     });
 
+    const unlistenRamCleaned = listen<RamCleanResult>('ram://cleaned', (ev) => {
+      showRamCleanFeedback(ev.payload);
+      if (ev.payload.triggered_by === 'manual') {
+        startRamCooldown();
+      }
+    });
+
     return () => {
       if (alertTimerRef.current !== null) {
         window.clearTimeout(alertTimerRef.current);
+      }
+      if (ramFeedbackTimerRef.current !== null) {
+        window.clearTimeout(ramFeedbackTimerRef.current);
+      }
+      if (ramCooldownTimerRef.current !== null) {
+        window.clearTimeout(ramCooldownTimerRef.current);
       }
       unlistenSnap.then((fn) => fn());
       unlistenCfg.then((fn) => fn());
@@ -157,8 +228,9 @@ export function NotchApp() {
       unlistenFs.then((fn) => fn());
       unlistenHover.then((fn) => fn());
       unlistenAlert.then((fn) => fn());
+      unlistenRamCleaned.then((fn) => fn());
     };
-  }, [fetchInitial]);
+  }, [fetchInitial, showRamCleanFeedback, startRamCooldown]);
 
   useEffect(() => {
     const el = shellRef.current;
@@ -189,6 +261,11 @@ export function NotchApp() {
   const shadowAlpha = Math.max(0, Math.min(1, ap.shadow_intensity));
   const surfaceBg = ap.custom_bg_color ?? undefined;
   const innerRadius = Math.max(4, ap.border_radius - ap.padding);
+  const ramCleanState = {
+    cleaning: cleaningRam,
+    cooldownActive: ramCooldownActive,
+    lastResult: ramCleanFeedback,
+  };
 
   return (
     <I18nProvider language={settings.language}>
@@ -236,6 +313,8 @@ export function NotchApp() {
               snapshot={snapshot}
               error={error}
               activeAlert={activeAlert}
+              ramCleanState={ramCleanState}
+              onCleanRam={handleCleanRam}
               onDismissAlert={() => {
                 setActiveAlert(null);
                 setAlertExpandActive(false);
@@ -276,6 +355,8 @@ export function NotchApp() {
               settings={settings}
               snapshot={snapshot}
               layout={activeLayout}
+              ramCleanState={ramCleanState}
+              onCleanRam={handleCleanRam}
               onExpand={() => {
                 if (settings.expand_on_click) setClickedOpen(true);
               }}

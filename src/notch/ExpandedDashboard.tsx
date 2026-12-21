@@ -11,10 +11,11 @@ import {
   Pin,
   PinOff,
   Settings,
+  Sparkles,
   Wifi,
   X,
 } from 'lucide-react';
-import type { AlertEvent, AppSettings, HardwareSnapshot } from '../types';
+import type { AlertEvent, AppSettings, HardwareSnapshot, RamCleanUiState } from '../types';
 import {
   availabilityLabel,
   formatBatteryRate,
@@ -32,6 +33,8 @@ interface ExpandedDashboardProps {
   snapshot: HardwareSnapshot | null;
   error: string | null;
   activeAlert?: AlertEvent | null;
+  ramCleanState?: RamCleanUiState;
+  onCleanRam?: () => void;
   onDismissAlert?: () => void;
   onToggleKeepOpen: () => void;
   onOpenStudio: () => void;
@@ -86,6 +89,8 @@ export function ExpandedDashboard({
   snapshot,
   error,
   activeAlert,
+  ramCleanState,
+  onCleanRam,
   onDismissAlert,
   onToggleKeepOpen,
   onOpenStudio,
@@ -299,20 +304,56 @@ export function ExpandedDashboard({
 
         {/* RAM Section */}
         <section className="rounded-[var(--radius-inner)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <MemoryStick size={13} style={{ color: settings.sensor_colors.ram }} />
               <span className="text-[11px] font-semibold">{t.ram}</span>
               <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] uppercase text-[var(--text-muted)]">
                 {snapshot.ram.pressure}
               </span>
+              {ramCleanState?.lastResult && (
+                <span
+                  data-testid="expanded-ram-clean-badge"
+                  className="telemetry-value rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300"
+                >
+                  {ramCleanState.lastResult.freed_bytes >= 1024 * 1024
+                    ? `-${formatBytes(ramCleanState.lastResult.freed_bytes)}`
+                    : t.ramClean.optimized}
+                </span>
+              )}
             </div>
-            <span
-              className="telemetry-value text-xs font-bold"
-              style={{ color: settings.sensor_colors.ram }}
-            >
-              {formatPercent(snapshot.ram.utilization.value)}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {onCleanRam && (
+                <button
+                  type="button"
+                  data-testid="expanded-ram-clean-btn"
+                  disabled={Boolean(ramCleanState?.cleaning || ramCleanState?.cooldownActive)}
+                  onClick={onCleanRam}
+                  title={
+                    ramCleanState?.cleaning
+                      ? t.ramClean.cleaning
+                      : ramCleanState?.cooldownActive
+                        ? t.ramClean.cooldown
+                        : t.ramClean.tooltip
+                  }
+                  aria-label={t.ramClean.action}
+                  className="flex items-center gap-1 rounded-[6px] border border-white/[0.08] bg-white/[0.05] px-1.5 py-0.5 text-[9px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-white/[0.1] hover:text-[var(--text-primary)] disabled:cursor-wait disabled:opacity-60"
+                >
+                  <Sparkles
+                    size={10}
+                    className={ramCleanState?.cleaning ? 'animate-spin text-emerald-400' : undefined}
+                    style={!ramCleanState?.cleaning ? { color: settings.sensor_colors.ram } : undefined}
+                  />
+                  <span>{ramCleanState?.cleaning ? t.ramClean.cleaningShort : t.ramClean.action}</span>
+                </button>
+              )}
+              <span
+                className="telemetry-value text-xs font-bold"
+                style={{ color: settings.sensor_colors.ram }}
+              >
+                {formatPercent(snapshot.ram.utilization.value)}
+              </span>
+            </div>
           </div>
           <div className="mt-1 flex items-center justify-between text-[10px] text-[var(--text-secondary)]">
             <span className="telemetry-value">

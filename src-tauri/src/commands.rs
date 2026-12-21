@@ -2,6 +2,9 @@
 use crate::alerts::notifier;
 use crate::alerts::types::{AlertEvent, AlertMetric, AlertSeverity};
 use crate::logging;
+use crate::sensors::ram_cleaner::{
+    clean_ram_demo, execute_ram_clean, RamCleanResult, RamCleanTrigger,
+};
 use crate::sensors::types::{HardwareSnapshot, HistoryPoint};
 use crate::storage::db::{compute_history_summary, AnalyticsPayload, HistoryRange};
 use crate::storage::layouts::{NotchLayout, DEFAULT_LAYOUT_ID};
@@ -12,6 +15,8 @@ use crate::window::{analytics, autostart, fullscreen, hit_test, positions, studi
 use crate::AppState;
 use chrono::Utc;
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 
 // ===== CORE LOGIC =====
@@ -414,6 +419,63 @@ pub async fn trigger_test_alert(
     }
     let _ = app.emit("alerts://triggered", &event);
     Ok(event)
+}
+
+#[tauri::command]
+pub async fn clean_ram(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RamCleanResult, String> {
+    let cfg = get_settings_snapshot(&state);
+    {
+        let mut cleaner = state
+            .ram_cleaner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        cleaner.try_begin(
+            RamCleanTrigger::Manual,
+            Instant::now(),
+            cfg.ram_auto_clean_cooldown_secs,
+        )?;
+    }
+
+    let cleaner_arc = Arc::clone(&state.ram_cleaner);
+    let demo_mode = cfg.demo_mode;
+    let join_res = tokio::task::spawn_blocking(move || {
+        if demo_mode {
+            clean_ram_demo(RamCleanTrigger::Manual)
+        } else {
+            execute_ram_clean(RamCleanTrigger::Manual)
+        }
+    })
+    .await;
+
+    let result = match join_res {
+        Ok(res) => {
+            let mut cleaner = cleaner_arc.lock().unwrap_or_else(|e| e.into_inner());
+            cleaner.finish(RamCleanTrigger::Manual, Instant::now());
+            res
+        }
+        Err(err) => {
+            let mut cleaner = cleaner_arc.lock().unwrap_or_else(|e| e.into_inner());
+            cleaner.release_without_timestamp();
+            return Err(format!("RAM clean task failed: {err}"));
+        }
+    };
+
+    logging::info(
+        "ram_cleaner",
+        &format!(
+            "Manual RAM clean finished: freed={} bytes, trimmed={}, standby_purged={}, elevated={}, duration_ms={}",
+            result.freed_bytes,
+            result.trimmed_processes,
+            result.standby_purged,
+            result.elevated,
+            result.duration_ms
+        ),
+    );
+    let _ = app.emit("ram://cleaned", &result);
+    Ok(result)
 }
 
 // ===== HELPERS =====

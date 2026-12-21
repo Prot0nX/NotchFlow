@@ -10,6 +10,7 @@ mod window;
 
 use alerts::types::AlertEvent;
 use sensors::engine;
+use sensors::ram_cleaner::RamCleanerState;
 use sensors::types::{HardwareSnapshot, HistoryPoint};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -27,6 +28,7 @@ pub struct AppState {
     pub latest_snapshot: Arc<RwLock<Option<HardwareSnapshot>>>,
     pub live_ring: Arc<RwLock<VecDeque<HistoryPoint>>>,
     pub recent_alerts: Arc<RwLock<VecDeque<AlertEvent>>>,
+    pub ram_cleaner: Arc<Mutex<RamCleanerState>>,
 }
 
 impl AppState {
@@ -96,6 +98,7 @@ fn main() {
         Arc::new(RwLock::new(VecDeque::with_capacity(300)));
     let recent_alerts: Arc<RwLock<VecDeque<AlertEvent>>> =
         Arc::new(RwLock::new(VecDeque::with_capacity(50)));
+    let ram_cleaner = Arc::new(Mutex::new(RamCleanerState::new()));
 
     let state = AppState {
         db: Arc::clone(&database),
@@ -104,6 +107,7 @@ fn main() {
         latest_snapshot: Arc::clone(&latest_snapshot),
         live_ring: Arc::clone(&live_ring),
         recent_alerts: Arc::clone(&recent_alerts),
+        ram_cleaner: Arc::clone(&ram_cleaner),
     };
 
     tauri::Builder::default()
@@ -141,6 +145,7 @@ fn main() {
             commands::get_recent_alerts,
             commands::clear_recent_alerts,
             commands::trigger_test_alert,
+            commands::clean_ram,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -171,6 +176,7 @@ fn main() {
                 Arc::clone(&latest_snapshot),
                 Arc::clone(&live_ring),
                 Arc::clone(&recent_alerts),
+                Arc::clone(&ram_cleaner),
             );
 
             Ok(())

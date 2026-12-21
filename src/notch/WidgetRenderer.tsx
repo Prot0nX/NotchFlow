@@ -18,6 +18,7 @@ import {
   WIDGET_CATALOG,
   type AppSettings,
   type HardwareSnapshot,
+  type RamCleanUiState,
   type SensorAvailability,
   type WidgetItem,
 } from '../types';
@@ -30,6 +31,7 @@ import {
   formatTemperature,
   formatUptime,
 } from '../lib/format';
+import { useI18n } from '../i18n';
 import { ProgressRing } from './ProgressRing';
 
 interface WidgetRendererProps {
@@ -37,6 +39,8 @@ interface WidgetRendererProps {
   settings: AppSettings;
   snapshot: HardwareSnapshot | null;
   vertical: boolean;
+  ramCleanState?: RamCleanUiState;
+  onCleanRam?: () => void;
 }
 
 interface ResolvedMetric {
@@ -317,16 +321,79 @@ function resolveMetric(
   }
 }
 
-export const WidgetRenderer = memo(function WidgetRenderer({ item, settings, snapshot, vertical }: WidgetRendererProps) {
+export const WidgetRenderer = memo(function WidgetRenderer({
+  item,
+  settings,
+  snapshot,
+  vertical,
+  ramCleanState,
+  onCleanRam,
+}: WidgetRendererProps) {
+  const { t } = useI18n();
   const metric = resolveMetric(item, settings, snapshot);
   const fontSize = Math.max(9, Math.min(16, settings.appearance.font_size));
-  const tooltip =
+  const isRamInteractive = item.widget_type === 'ram_usage' && Boolean(onCleanRam);
+  const isCleaning = isRamInteractive && Boolean(ramCleanState?.cleaning);
+  const isCooldown = isRamInteractive && Boolean(ramCleanState?.cooldownActive);
+  const lastCleanResult = isRamInteractive ? ramCleanState?.lastResult ?? null : null;
+
+  const feedbackText = isCleaning
+    ? t.ramClean.cleaningShort
+    : lastCleanResult
+      ? lastCleanResult.freed_bytes >= 1024 * 1024
+        ? `-${formatBytes(lastCleanResult.freed_bytes)}`
+        : t.ramClean.optimized
+      : null;
+
+  const displaySubLabel = feedbackText ?? metric.secondary;
+  const highlightSubLabel = Boolean(feedbackText && !isCleaning);
+
+  const baseTooltip =
     metric.valueText === 'N/A'
       ? `${metric.label}: N/A (${availabilityLabel(metric.availability)})`
       : `${metric.label}: ${metric.valueText}${metric.secondary ? ` · ${metric.secondary}` : ''}`;
 
-  if (item.style === 'ring' && metric.supportsRing) {
+  const tooltip = isRamInteractive
+    ? `${baseTooltip} — ${
+        isCleaning
+          ? t.ramClean.cleaning
+          : isCooldown
+            ? t.ramClean.cooldown
+            : t.ramClean.tooltip
+      }`
+    : baseTooltip;
+
+  const wrapInteractive = (content: ReactNode) => {
+    if (!isRamInteractive || !onCleanRam) return content;
     return (
+      <button
+        type="button"
+        data-testid="ram-clean-trigger"
+        disabled={isCleaning || isCooldown}
+        title={tooltip}
+        aria-label={tooltip}
+        onClick={(e) => {
+          e.stopPropagation();
+          onCleanRam();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.stopPropagation();
+          }
+        }}
+        className={`rounded-[var(--radius-inner)] border-0 bg-transparent p-0 text-left transition-transform focus-visible:outline-2 focus-visible:outline-[var(--accent-ram,var(--accent-cpu))] ${
+          isCleaning || isCooldown
+            ? 'cursor-wait opacity-80'
+            : 'cursor-pointer hover:opacity-90 active:scale-95'
+        }`}
+      >
+        {content}
+      </button>
+    );
+  };
+
+  if (item.style === 'ring' && metric.supportsRing) {
+    return wrapInteractive(
       <div data-testid={`widget-${item.widget_type}`} data-style="ring">
         <ProgressRing
           label={item.show_label ? metric.label : ''}
@@ -334,37 +401,51 @@ export const WidgetRenderer = memo(function WidgetRenderer({ item, settings, sna
           availability={metric.availability}
           color={metric.color}
           icon={item.show_icon ? metric.icon : undefined}
-          subLabel={metric.secondary}
+          subLabel={displaySubLabel}
           size={sizeToRingPx(item.size, vertical)}
+          spinning={isCleaning}
+          highlightSubLabel={highlightSubLabel}
         />
-      </div>
+      </div>,
     );
   }
 
   if (item.style === 'bar' && metric.supportsRing) {
     const barW = item.size === 'sm' ? 44 : item.size === 'lg' ? 76 : 58;
     const pct = metric.percent !== null ? Math.max(0, Math.min(100, metric.percent)) : 0;
-    return (
+    return wrapInteractive(
       <div
         data-testid={`widget-${item.widget_type}`}
         data-style="bar"
-        title={tooltip}
-        aria-label={tooltip}
+        title={isRamInteractive ? undefined : tooltip}
+        aria-label={isRamInteractive ? undefined : tooltip}
         className="flex flex-col items-center gap-0.5"
         style={{ width: barW }}
       >
         <div className="flex w-full items-center justify-between gap-1 leading-none">
           <span className="flex items-center gap-0.5 text-[9px] font-medium uppercase text-[var(--text-muted)]">
-            {item.show_icon && <span style={{ color: metric.color }}>{metric.icon}</span>}
+            {item.show_icon && (
+              <span
+                className={isCleaning ? 'inline-flex animate-spin' : undefined}
+                style={{ color: metric.color }}
+              >
+                {metric.icon}
+              </span>
+            )}
             {item.show_label && metric.label}
           </span>
-          <span className="telemetry-value font-semibold text-[var(--text-primary)]" style={{ fontSize }}>
-            {metric.valueText}
+          <span
+            className={`telemetry-value font-semibold ${
+              highlightSubLabel ? 'text-emerald-400' : 'text-[var(--text-primary)]'
+            }`}
+            style={{ fontSize }}
+          >
+            {feedbackText ?? metric.valueText}
           </span>
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.12]">
           <div
-            className="h-full rounded-full"
+            className={`h-full rounded-full ${isCleaning ? 'animate-pulse' : ''}`}
             style={{
               width: `${metric.percent !== null ? pct : 0}%`,
               backgroundColor: metric.color,
@@ -373,32 +454,48 @@ export const WidgetRenderer = memo(function WidgetRenderer({ item, settings, sna
             }}
           />
         </div>
-      </div>
+      </div>,
     );
   }
 
   // Compact value chip
-  return (
+  return wrapInteractive(
     <div
       data-testid={`widget-${item.widget_type}`}
       data-style="value"
-      title={tooltip}
-      aria-label={tooltip}
+      title={isRamInteractive ? undefined : tooltip}
+      aria-label={isRamInteractive ? undefined : tooltip}
       className={`flex items-center gap-1 leading-none ${vertical ? 'flex-col' : 'flex-row'}`}
     >
       <span
         className="flex items-center gap-0.5 font-medium uppercase tracking-wider text-[var(--text-muted)]"
         style={{ fontSize: Math.max(8, fontSize - 2) }}
       >
-        {item.show_icon && <span style={{ color: metric.color }}>{metric.icon}</span>}
+        {item.show_icon && (
+          <span
+            className={isCleaning ? 'inline-flex animate-spin' : undefined}
+            style={{ color: metric.color }}
+          >
+            {metric.icon}
+          </span>
+        )}
         {item.show_label && metric.label}
       </span>
       <span
-        className="telemetry-value font-semibold text-[var(--text-primary)]"
-        style={{ fontSize, color: metric.valueText === 'N/A' ? 'var(--text-muted)' : undefined }}
+        className={`telemetry-value font-semibold ${
+          highlightSubLabel ? 'text-emerald-400' : 'text-[var(--text-primary)]'
+        }`}
+        style={{
+          fontSize,
+          color: highlightSubLabel
+            ? undefined
+            : metric.valueText === 'N/A'
+              ? 'var(--text-muted)'
+              : undefined,
+        }}
       >
-        {metric.valueText}
+        {feedbackText ?? metric.valueText}
       </span>
-    </div>
+    </div>,
   );
 });

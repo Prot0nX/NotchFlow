@@ -12,6 +12,8 @@ interface ProgressRingProps {
   size?: number;
   strokeWidth?: number;
   compact?: boolean;
+  spinning?: boolean;
+  highlightSubLabel?: boolean;
 }
 
 export const ProgressRing = memo(function ProgressRing({
@@ -24,6 +26,8 @@ export const ProgressRing = memo(function ProgressRing({
   size = 44,
   strokeWidth = 3.5,
   compact = true,
+  spinning = false,
+  highlightSubLabel = false,
 }: ProgressRingProps) {
   const hasValue = value !== null && value !== undefined && Number.isFinite(value);
   const clamped = hasValue ? Math.max(0, Math.min(100, value)) : 0;
@@ -46,7 +50,7 @@ export const ProgressRing = memo(function ProgressRing({
           width={size}
           height={size}
           viewBox={`0 0 ${size} ${size}`}
-          className="-rotate-90"
+          className={spinning ? 'animate-spin' : '-rotate-90'}
           aria-hidden="true"
         >
           <circle
@@ -89,7 +93,13 @@ export const ProgressRing = memo(function ProgressRing({
           {label}
         </span>
         {subLabel && (
-          <span className="telemetry-value text-[9px] font-medium text-[var(--text-secondary)]">
+          <span
+            className={`telemetry-value text-[9px] ${
+              highlightSubLabel
+                ? 'font-semibold text-emerald-400'
+                : 'font-medium text-[var(--text-secondary)]'
+            }`}
+          >
             {subLabel}
           </span>
         )}
