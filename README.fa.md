@@ -72,17 +72,6 @@ npm run tauri:build
 
 ---
 
-## مستندات تخصصی
-
-- [ارزیابی معماری و فنی (M1)](docs/01-architecture-assessment.md)
-- [نقشه راه جامع M1–M9 و قرارداد طراحی UI](docs/02-master-plan.md)
-- [خروجی Plan-Orchestrate](docs/03-plan-orchestrate.md)
-- [گزارش ممیزی عملکرد و پوشش تست‌ها (M8)](docs/04-performance-and-test-audit.md)
-- [راهنمای توسعه، بیلد (x64 / ARM64)، نصب و ارتقا](docs/05-build-and-install-guide.md)
-- [عیب‌یابی و ماتریس سازگاری سخت‌افزاری](docs/06-troubleshooting-and-hardware-compatibility.md)
-
----
-
 ## مجوز و ارجاعات
 
 این پروژه تحت مجوز **MIT** منتشر شده است — فایل [LICENSE](LICENSE) را ببینید.  

@@ -72,19 +72,6 @@ npm run tauri:build
 
 ---
 
-## Documentation
-
-Detailed guides and architecture records (Persian):
-
-- [Architecture & Technical Assessment (M1)](docs/01-architecture-assessment.md)
-- [Master Plan M1–M9 & UI Design Contract](docs/02-master-plan.md)
-- [Plan-Orchestrate Breakdown](docs/03-plan-orchestrate.md)
-- [Performance & Test Coverage Audit (M8)](docs/04-performance-and-test-audit.md)
-- [Development, Build (x64 / ARM64), Install & Upgrade Guide](docs/05-build-and-install-guide.md)
-- [Troubleshooting & Hardware Compatibility Matrix](docs/06-troubleshooting-and-hardware-compatibility.md)
-
----
-
 ## License & Attributions
 
 Released under the **MIT License** — see [LICENSE](LICENSE).  
