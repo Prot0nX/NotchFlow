@@ -34,21 +34,13 @@ interface IsoBoxProps {
 }
 
 // ===== CONFIGURATION (Exact Isometric Projection) =====
+// u: left-to-right across ATX top edge (0 = Rear I/O edge, 100 = ATX 24-pin edge)
+// v: top-to-bottom down ATX left edge (0 = Top VRM edge, 100 = Bottom SATA/Front-Panel edge)
 const ORIGIN_X = 320;
-const ORIGIN_Y = 58;
+const ORIGIN_Y = 56;
 const UX = 2.04;
 const UY = 0.94;
 
-export const HARDWARE_PIN_COORDS: Record<Exclude<TopologyNodeId, 'all'>, { x: number; y: number }> = {
-  cpu: { x: 328, y: 107 },
-  ram: { x: 247, y: 114 },
-  gpu: { x: 383, y: 126 },
-  network: { x: 212, y: 154 },
-  storage: { x: 302, y: 181 },
-  power: { x: 380, y: 182 },
-};
-
-// ===== HELPERS =====
 function iso(u: number, v: number, z = 0): [number, number] {
   const x = ORIGIN_X + (u - v) * UX;
   const y = ORIGIN_Y + (u + v) * UY - z;
@@ -63,6 +55,16 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+export const HARDWARE_PIN_COORDS: Record<Exclude<TopologyNodeId, 'all'>, { x: number; y: number }> = {
+  network: { x: iso(8, 28, 19)[0], y: iso(8, 28, 19)[1] },
+  cpu: { x: iso(40, 24, 17)[0], y: iso(40, 24, 17)[1] },
+  ram: { x: iso(71, 25, 25)[0], y: iso(71, 25, 25)[1] },
+  gpu: { x: iso(34, 58, 30)[0], y: iso(34, 58, 30)[1] },
+  storage: { x: iso(40, 79, 12)[0], y: iso(40, 79, 12)[1] },
+  power: { x: iso(91, 28, 18)[0], y: iso(91, 28, 18)[1] },
+};
+
+// ===== GEOMETRY PRIMITIVES =====
 function IsoBox({
   u0,
   v0,
@@ -98,27 +100,27 @@ function IsoBox({
 }
 
 /**
- * True 3D isometric spinning axial cooling fan projected onto the GPU's right-front shroud face (u = const).
- * Uses an exact affine isometric plane basis matrix on the parent group so the inner 2D rotor spins smoothly at 60 FPS on GPU.
+ * True 3D isometric spinning axial cooling fan projected onto the GPU's front-left shroud face (v = const).
+ * Parent affine basis matrix maps local 2D circle onto the +u / +z isometric plane so the rotor spins at 60 FPS.
  */
 function IsoSpinningGpuFan({
-  u,
-  vc,
+  uc,
+  v,
   zc,
   radius = 8.4,
   spinDurationSec,
   accent,
   active,
 }: {
-  u: number;
-  vc: number;
+  uc: number;
+  v: number;
   zc: number;
   radius?: number;
   spinDurationSec: number;
   accent: string;
   active: boolean;
 }) {
-  const [cx, cy] = iso(u + 0.35, vc, zc);
+  const [cx, cy] = iso(uc, v + 0.35, zc);
   const bladeCount = 9;
   const blades: string[] = [];
 
@@ -142,8 +144,7 @@ function IsoSpinningGpuFan({
   }
 
   return (
-    <g transform={`translate(${cx} ${cy}) matrix(-1.28 0.59 0 -1 0 0)`}>
-      {/* Recessed shroud housing ring */}
+    <g transform={`translate(${cx} ${cy}) matrix(1.28 0.59 0 -1 0 0)`}>
       <circle
         cx="0"
         cy="0"
@@ -159,14 +160,9 @@ function IsoSpinningGpuFan({
         fill="none"
         stroke={accent}
         strokeWidth="0.45"
-        opacity={active ? 0.55 : 0.22}
+        opacity={active ? 0.55 : 0.24}
       />
-
-      {/* Spinning aerodynamic rotor */}
-      <g
-        className="mb-fan-rotor"
-        style={{ animationDuration: `${spinDurationSec.toFixed(2)}s` }}
-      >
+      <g className="mb-fan-rotor" style={{ animationDuration: `${spinDurationSec.toFixed(2)}s` }}>
         {blades.map((d, idx) => (
           <path
             key={idx}
@@ -177,7 +173,6 @@ function IsoSpinningGpuFan({
             opacity="0.94"
           />
         ))}
-        {/* Brushed metallic hub cap with directional highlight */}
         <circle
           cx="0"
           cy="0"
@@ -207,9 +202,9 @@ function IsoCapacitor({ u, v, zBase = 5, h = 4.6 }: { u: number; v: number; zBas
   return (
     <g>
       <rect
-        x={tx - 2.5}
+        x={tx - 2.4}
         y={ty}
-        width="5"
+        width="4.8"
         height={by - ty}
         fill="var(--ws-topo-metal-right)"
         stroke="var(--ws-topo-edge)"
@@ -218,13 +213,13 @@ function IsoCapacitor({ u, v, zBase = 5, h = 4.6 }: { u: number; v: number; zBas
       <ellipse
         cx={tx}
         cy={ty}
-        rx="2.5"
-        ry="1.3"
+        rx="2.4"
+        ry="1.25"
         fill="var(--ws-topo-metal-top)"
         stroke="var(--ws-topo-edge)"
         strokeWidth="0.5"
       />
-      <path d={`M ${tx - 1.4} ${ty} L ${tx + 1.4} ${ty}`} stroke="var(--ws-topo-pcb-right)" strokeWidth="0.55" />
+      <path d={`M ${tx - 1.3} ${ty} L ${tx + 1.3} ${ty}`} stroke="var(--ws-topo-pcb-right)" strokeWidth="0.55" />
     </g>
   );
 }
@@ -245,7 +240,7 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
   const isSelected = (id: Exclude<TopologyNodeId, 'all'>) => selectedNode === id;
   const isDimmed = (id: Exclude<TopologyNodeId, 'all'>) => selectedNode !== 'all' && selectedNode !== id;
 
-  // Dynamic live animation speeds derived from actual telemetry
+  // Dynamic animation speeds driven by live hardware telemetry
   const gpuLoad = clamp(telemetry.gpuPct, 0, 100);
   const cpuLoad = clamp(telemetry.cpuPct, 0, 100);
   const ramLoad = clamp(telemetry.ramPct, 0, 100);
@@ -253,7 +248,7 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
   const fanSpinSec = clamp(1.55 - Math.max(gpuLoad / 100, fanRpmBoost) * 1.12, 0.38, 1.55);
   const cpuPulseSec = clamp(2.6 - (cpuLoad / 100) * 1.55, 0.85, 2.6);
   const traceFlowSec = clamp(2.4 - (cpuLoad / 100) * 1.25, 0.9, 2.4);
-  const netPulseSec = telemetry.networkOnline ? 1.35 : 3.2;
+  const netPulseSec = telemetry.networkOnline ? 1.3 : 3.2;
 
   const mountingHoles: Array<[number, number]> = [
     [4, 4],
@@ -266,34 +261,35 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
     [96, 96],
   ];
 
-  // Realistic 45-degree routed PCB bus traces on z = 5.2
+  // Anatomically accurate 45-degree ATX PCB bus traces on z = 5.2
   const pcbTraces: Array<{ owner: Exclude<TopologyNodeId, 'all'>; color: string; path: Array<[number, number]> }> = [
-    // CPU <-> RAM bus
-    { owner: 'ram', color: 'var(--accent-ram)', path: [[32, 46], [32, 50], [26, 54]] },
-    { owner: 'ram', color: 'var(--accent-ram)', path: [[36, 46], [36, 51], [31, 55]] },
-    // CPU <-> GPU PCIe x16 lanes
-    { owner: 'gpu', color: 'var(--accent-gpu)', path: [[50, 30], [56, 30], [60, 34]] },
-    { owner: 'gpu', color: 'var(--accent-gpu)', path: [[50, 34], [55, 34], [60, 39]] },
-    { owner: 'gpu', color: 'var(--accent-gpu)', path: [[50, 38], [54, 38], [60, 44]] },
-    // CPU <-> M.2 NVMe PCIe lanes
-    { owner: 'storage', color: 'var(--accent-disk)', path: [[44, 46], [44, 62], [56, 74]] },
-    { owner: 'storage', color: 'var(--accent-disk)', path: [[48, 46], [48, 60], [60, 72]] },
-    // CPU <-> Network NIC bus
-    { owner: 'network', color: 'var(--accent-net)', path: [[38, 46], [38, 72], [34, 78]] },
-    // Power 24-pin ATX <-> CPU / VRM power rails
-    { owner: 'power', color: 'var(--accent-temp)', path: [[84, 56], [79, 56], [79, 14], [50, 14]] },
-    { owner: 'power', color: 'var(--accent-temp)', path: [[84, 62], [78, 62], [78, 68]] },
+    // CPU <-> 4× DIMM RAM memory channels (horizontal right)
+    { owner: 'ram', color: 'var(--accent-ram)', path: [[54, 18], [58, 18], [61, 20]] },
+    { owner: 'ram', color: 'var(--accent-ram)', path: [[54, 24], [58, 24], [61, 26]] },
+    { owner: 'ram', color: 'var(--accent-ram)', path: [[54, 30], [58, 30], [61, 32]] },
+    // CPU <-> Primary PCIe x16 GPU lanes (straight down)
+    { owner: 'gpu', color: 'var(--accent-gpu)', path: [[34, 38], [34, 46], [30, 50]] },
+    { owner: 'gpu', color: 'var(--accent-gpu)', path: [[40, 38], [40, 46], [40, 50]] },
+    // CPU <-> Rear I/O Network NIC (left)
+    { owner: 'network', color: 'var(--accent-net)', path: [[26, 26], [20, 26], [15, 28]] },
+    { owner: 'network', color: 'var(--accent-net)', path: [[26, 32], [19, 32], [15, 34]] },
+    // CPU / Chipset <-> M.2 NVMe & Bottom SATA Storage
+    { owner: 'storage', color: 'var(--accent-disk)', path: [[66, 66], [60, 72], [54, 77]] },
+    { owner: 'storage', color: 'var(--accent-disk)', path: [[72, 74], [72, 84], [68, 88]] },
+    // 24-Pin ATX Main Power -> VRM & Chipset power rails
+    { owner: 'power', color: 'var(--accent-temp)', path: [[87, 18], [84, 12], [56, 6]] },
+    { owner: 'power', color: 'var(--accent-temp)', path: [[87, 36], [84, 46], [76, 54]] },
   ];
 
-  // Braided Cat6A Ethernet cable path curving from RJ45 boot out to bottom-left
-  const [rjBootX, rjBootY] = iso(30.5, 100.8, 10.2);
-  const netCablePath = `M ${rjBootX} ${rjBootY} C ${rjBootX - 24} ${rjBootY + 12}, ${rjBootX - 42} ${rjBootY + 34}, ${rjBootX - 72} ${rjBootY + 46}`;
-  const netCableShadowPath = `M ${rjBootX} ${rjBootY + 7} C ${rjBootX - 24} ${rjBootY + 19}, ${rjBootX - 42} ${rjBootY + 41}, ${rjBootX - 72} ${rjBootY + 53}`;
+  // Braided Cat6A Ethernet cable exiting from Rear I/O RJ45 port out to the upper-left
+  const [rjBootX, rjBootY] = iso(-3.2, 29, 11.2);
+  const netCablePath = `M ${rjBootX} ${rjBootY} C ${rjBootX - 28} ${rjBootY - 8}, ${rjBootX - 54} ${rjBootY + 6}, ${rjBootX - 84} ${rjBootY + 18}`;
+  const netCableShadowPath = `M ${rjBootX} ${rjBootY + 7} C ${rjBootX - 28} ${rjBootY - 1}, ${rjBootX - 54} ${rjBootY + 13}, ${rjBootX - 84} ${rjBootY + 25}`;
 
-  // Braided 24-pin ATX power harness curving out to bottom-right
-  const [atxX, atxY] = iso(94.8, 59, 13.8);
-  const atxCablePath = `M ${atxX} ${atxY} C ${atxX + 26} ${atxY + 10}, ${atxX + 44} ${atxY + 26}, ${atxX + 74} ${atxY + 34}`;
-  const atxCableShadowPath = `M ${atxX} ${atxY + 8} C ${atxX + 26} ${atxY + 18}, ${atxX + 44} ${atxY + 34}, ${atxX + 74} ${atxY + 42}`;
+  // Braided 24-pin ATX main power harness exiting from right edge out to the right
+  const [atxX, atxY] = iso(95.2, 28, 13.8);
+  const atxCablePath = `M ${atxX} ${atxY} C ${atxX + 28} ${atxY + 6}, ${atxX + 48} ${atxY + 22}, ${atxX + 76} ${atxY + 34}`;
+  const atxCableShadowPath = `M ${atxX} ${atxY + 8} C ${atxX + 28} ${atxY + 14}, ${atxX + 48} ${atxY + 30}, ${atxX + 76} ${atxY + 42}`;
 
   return (
     <svg
@@ -332,15 +328,15 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
       </defs>
 
       {/* Ambient radial glow beneath motherboard */}
-      <ellipse cx="320" cy="184" rx="244" ry="98" fill={`url(#${floorGlowId})`} />
+      <ellipse cx="320" cy="182" rx="246" ry="98" fill={`url(#${floorGlowId})`} />
 
       {/* Subtle architectural isometric floor grid */}
       <g stroke="var(--ws-topo-grid)" strokeWidth="0.9" opacity="0.72">
         {[-120, -60, 0, 60, 120].map((d) => (
-          <line key={`ga-${d}`} x1={152 + d} y1={182 - d * 0.34} x2={342 + d} y2={266 - d * 0.34} />
+          <line key={`ga-${d}`} x1={152 + d} y1={180 - d * 0.34} x2={342 + d} y2={264 - d * 0.34} />
         ))}
         {[-120, -60, 0, 60, 120].map((d) => (
-          <line key={`gb-${d}`} x1={488 - d} y1={182 - d * 0.34} x2={298 - d} y2={266 - d * 0.34} />
+          <line key={`gb-${d}`} x1={488 - d} y1={180 - d * 0.34} x2={298 - d} y2={264 - d * 0.34} />
         ))}
       </g>
 
@@ -351,7 +347,7 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
         opacity="0.28"
       />
 
-      {/* ===== 1. MULTI-LAYER ATX MOTHERBOARD PCB ===== */}
+      {/* ===== 1. MULTI-LAYER STANDARD ATX MOTHERBOARD PCB ===== */}
       <g>
         <IsoBox
           u0={0}
@@ -376,14 +372,14 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
           opacity="0.6"
         />
 
-        {/* Subtle PCB silkscreen zone borders */}
+        {/* Subtle ATX silkscreen zone boundaries */}
         <g stroke="var(--ws-topo-edge)" strokeWidth="0.6" opacity="0.34" fill="none">
-          <polygon points={pts([iso(21, 17, 5.1), iso(53, 17, 5.1), iso(53, 49, 5.1), iso(21, 49, 5.1)])} />
-          <polygon points={pts([iso(11, 49, 5.1), iso(41, 49, 5.1), iso(41, 74, 5.1), iso(11, 74, 5.1)])} />
-          <polygon points={pts([iso(52, 66, 5.1), iso(82, 66, 5.1), iso(82, 86, 5.1), iso(52, 86, 5.1)])} />
+          <polygon points={pts([iso(24, 10, 5.1), iso(56, 10, 5.1), iso(56, 40, 5.1), iso(24, 40, 5.1)])} />
+          <polygon points={pts([iso(59, 6, 5.1), iso(84, 6, 5.1), iso(84, 46, 5.1), iso(59, 46, 5.1)])} />
+          <polygon points={pts([iso(8, 49, 5.1), iso(62, 49, 5.1), iso(62, 95, 5.1), iso(8, 95, 5.1)])} />
         </g>
 
-        {/* 8 Metallic ATX mounting standoffs / screw pads */}
+        {/* 8 Metallic ATX mounting standoffs */}
         {mountingHoles.map(([u, v], idx) => {
           const [cx, cy] = iso(u, v, 5.15);
           return (
@@ -403,7 +399,7 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
           );
         })}
 
-        {/* Routed 45-degree PCB copper traces + LIVE traveling telemetry data pulses */}
+        {/* Routed 45-degree PCB copper traces + LIVE traveling telemetry pulses */}
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
           {pcbTraces.map((tr, idx) => {
             const active = isSelected(tr.owner);
@@ -418,7 +414,6 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
                   stroke={active ? tr.color : 'var(--ws-topo-trace)'}
                   strokeWidth={active ? 1.65 : 1.1}
                 />
-                {/* Live traveling data packet pulse */}
                 <polyline
                   points={polyStr}
                   stroke={tr.color}
@@ -436,85 +431,187 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
         </g>
       </g>
 
-      {/* ===== 2. REAR I/O METALLIC ARMOR SHROUD (Top-Left Edge) ===== */}
-      <g opacity={selectedNode === 'all' ? 0.96 : 0.65}>
+      {/* ===== 2. REAR I/O PANEL + NETWORK RJ45 + BRAIDED CAT6A CABLE (Upper-Left Edge) ===== */}
+      <g
+        className="cursor-pointer"
+        onClick={() => onToggleNode('network')}
+        opacity={isDimmed('network') ? 0.45 : 1}
+      >
+        {/* Curved Braided Cat6A Ethernet Cable exiting Rear I/O to upper-left */}
+        <path
+          d={netCableShadowPath}
+          fill="none"
+          stroke="#000000"
+          strokeWidth="5.4"
+          strokeLinecap="round"
+          opacity="0.22"
+        />
+        <path
+          d={netCablePath}
+          fill="none"
+          stroke="var(--ws-topo-pcb-right)"
+          strokeWidth="5.2"
+          strokeLinecap="round"
+        />
+        <path
+          d={netCablePath}
+          fill="none"
+          stroke="var(--ws-topo-metal-top)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          opacity="0.42"
+        />
+        <path
+          d={netCablePath}
+          fill="none"
+          stroke="var(--accent-net)"
+          strokeWidth={isSelected('network') ? 2.4 : 1.7}
+          strokeLinecap="round"
+          className="mb-cable-pulse"
+          style={{ animationDuration: `${netPulseSec}s` }}
+          opacity={telemetry.networkOnline ? 0.95 : 0.3}
+        />
+
+        {/* Plugged-in RJ45 Connector + Strain-Relief Boot on outer left edge */}
         <IsoBox
-          u0={2}
-          v0={4}
-          u1={14}
-          v1={38}
+          u0={-3.5}
+          v0={26.5}
+          u1={2}
+          v1={31.5}
+          z0={8.2}
+          z1={13.2}
+          topFill="var(--ws-topo-metal-left)"
+          leftFill="var(--ws-topo-metal-right)"
+          rightFill="var(--ws-topo-pcb-right)"
+          stroke="var(--ws-topo-edge)"
+          strokeWidth={0.55}
+        />
+
+        {/* Rear I/O Metallic Armor Shroud (USB / Audio / Display / RJ45 Tower) */}
+        <IsoBox
+          u0={1.5}
+          v0={6}
+          u1={14.5}
+          v1={43}
           z0={5}
           z1={20.5}
           topFill="var(--ws-topo-metal-top)"
           leftFill="var(--ws-topo-metal-left)"
           rightFill="var(--ws-topo-metal-right)"
-          stroke="var(--ws-topo-edge)"
-          strokeWidth={0.8}
+          stroke={isSelected('network') ? 'var(--accent-net)' : 'var(--ws-topo-edge)'}
+          strokeWidth={isSelected('network') ? 1.55 : 0.85}
         />
-        {/* Recessed cooling louvers & subtle accent strip on I/O armor */}
-        {[9, 14, 19, 24, 29, 34].map((vPos) => (
+
+        {/* Cooling louvers on Rear I/O top armor */}
+        {[10, 14.5, 19, 23.5, 36, 40].map((vPos) => (
           <line
             key={`louver-${vPos}`}
-            x1={iso(4, vPos, 20.7)[0]}
-            y1={iso(4, vPos, 20.7)[1]}
-            x2={iso(12, vPos, 20.7)[0]}
-            y2={iso(12, vPos, 20.7)[1]}
+            x1={iso(3.5, vPos, 20.7)[0]}
+            y1={iso(3.5, vPos, 20.7)[1]}
+            x2={iso(12.2, vPos, 20.7)[0]}
+            y2={iso(12.2, vPos, 20.7)[1]}
             stroke="var(--ws-topo-pcb-right)"
-            strokeWidth="1.25"
-            opacity="0.72"
+            strokeWidth="1.2"
+            opacity="0.68"
           />
         ))}
+
+        {/* Shielded RJ45 Ethernet Port Indicator Strip & Live Link/Activity LEDs */}
         <line
-          x1={iso(13.8, 7, 19.6)[0]}
-          y1={iso(13.8, 7, 19.6)[1]}
-          x2={iso(13.8, 35, 19.6)[0]}
-          y2={iso(13.8, 35, 19.6)[1]}
-          stroke="var(--ws-accent-bright)"
-          strokeWidth="1.2"
-          opacity="0.55"
+          x1={iso(14.3, 25, 19.6)[0]}
+          y1={iso(14.3, 25, 19.6)[1]}
+          x2={iso(14.3, 33, 19.6)[0]}
+          y2={iso(14.3, 33, 19.6)[1]}
+          stroke="var(--accent-net)"
+          strokeWidth={isSelected('network') ? 2.4 : 1.7}
+          strokeLinecap="round"
         />
+        <circle
+          cx={iso(4, 27, 20.8)[0]}
+          cy={iso(4, 27, 20.8)[1]}
+          r="1.5"
+          fill="var(--accent-gpu)"
+          opacity={telemetry.networkOnline ? 0.95 : 0.25}
+        />
+        <circle
+          cx={iso(4, 31, 20.8)[0]}
+          cy={iso(4, 31, 20.8)[1]}
+          r="1.5"
+          fill="var(--accent-net)"
+          className={telemetry.networkOnline ? 'mb-led-active' : undefined}
+          style={telemetry.networkOnline ? { animationDuration: '0.85s' } : undefined}
+        />
+
+        {/* Dual Gold Wi-Fi SMA Coaxial Jacks + Stub Antennas at lower end of Rear I/O */}
+        {[38, 42].map((vJack) => {
+          const [jx, jy] = iso(0.5, vJack, 14);
+          return (
+            <g key={`sma-${vJack}`}>
+              <circle cx={jx} cy={jy} r="1.9" fill="var(--ws-topo-copper)" stroke="var(--ws-topo-edge)" strokeWidth="0.45" />
+              <line
+                x1={jx}
+                y1={jy}
+                x2={jx - 4.5}
+                y2={jy - 12}
+                stroke="var(--ws-topo-pcb-right)"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+              />
+              <line
+                x1={jx}
+                y1={jy}
+                x2={jx - 4.5}
+                y2={jy - 12}
+                stroke="var(--ws-topo-metal-top)"
+                strokeWidth="0.8"
+                strokeLinecap="round"
+                opacity="0.45"
+              />
+            </g>
+          );
+        })}
       </g>
 
-      {/* ===== 3. TOP FINNED VRM HEATSINK & POWER CHOKES ===== */}
-      <g opacity={selectedNode === 'all' || isSelected('power') || isSelected('cpu') ? 0.98 : 0.55}>
+      {/* ===== 3. TOP & LEFT VRM HEATSINKS + POWER CHOKES + CAPACITORS ===== */}
+      <g opacity={selectedNode === 'all' || isSelected('power') || isSelected('cpu') ? 0.98 : 0.52}>
+        {/* Top VRM Finned Aluminum Heatsink */}
         <IsoBox
-          u0={19}
-          v0={3}
-          u1={50}
-          v1={12}
+          u0={25}
+          v0={2}
+          u1={55}
+          v1={9}
           z0={5}
-          z1={11}
+          z1={10.5}
           topFill="var(--ws-topo-metal-left)"
           leftFill="var(--ws-topo-metal-left)"
           rightFill="var(--ws-topo-metal-right)"
-          strokeWidth={0.65}
+          strokeWidth={0.6}
         />
-        {/* 7 machined vertical aluminum cooling fins */}
-        {[20.5, 25, 29.5, 34, 38.5, 43, 47.5].map((uPos, idx) => (
+        {[26.5, 31, 35.5, 40, 44.5, 49, 53].map((uPos, idx) => (
           <IsoBox
             key={`vrm-fin-${idx}`}
             u0={uPos}
-            v0={3.4}
-            u1={uPos + 2.2}
-            v1={11.6}
-            z0={11}
-            z1={17.8}
+            v0={2.4}
+            u1={uPos + 2}
+            v1={8.6}
+            z0={10.5}
+            z1={16.5}
             topFill="var(--ws-topo-metal-top)"
             leftFill="var(--ws-topo-metal-left)"
             rightFill="var(--ws-topo-metal-right)"
-            strokeWidth={0.55}
+            strokeWidth={0.5}
           />
         ))}
-        {/* Square ferrite chokes + cylindrical solid capacitors */}
-        {[22, 28, 34, 40, 46].map((uPos, idx) => (
+        {/* Square Ferrite Power Chokes + Solid Capacitors between Rear I/O & CPU */}
+        {[15, 21, 27, 33].map((vPos, idx) => (
           <IsoBox
             key={`choke-${idx}`}
-            u0={uPos}
-            v0={13.5}
-            u1={uPos + 3.4}
-            v1={16.5}
+            u0={18.5}
+            v0={vPos}
+            u1={21.8}
+            v1={vPos + 3.2}
             z0={5}
-            z1={8.5}
+            z1={8.6}
             topFill="var(--ws-topo-pcb-left)"
             leftFill="var(--ws-topo-pcb-right)"
             rightFill="var(--ws-topo-pcb-right)"
@@ -522,12 +619,13 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
             strokeWidth={0.5}
           />
         ))}
-        <IsoCapacitor u={18} v={15} />
-        <IsoCapacitor u={18} v={22} />
-        <IsoCapacitor u={18} v={29} />
+        <IsoCapacitor u={22} v={11} />
+        <IsoCapacitor u={16.5} v={18} />
+        <IsoCapacitor u={16.5} v={25} />
+        <IsoCapacitor u={16.5} v={32} />
       </g>
 
-      {/* ===== 4. CPU LGA SOCKET + BRUSHED-NICKEL IHS + LIVE CORE TELEMETRY RING ===== */}
+      {/* ===== 4. CPU LGA SOCKET + BRUSHED-NICKEL IHS (Top-Center ATX Position) ===== */}
       <g
         className="cursor-pointer"
         onClick={() => onToggleNode('cpu')}
@@ -535,34 +633,34 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
       >
         {/* LGA Retention Bracket Frame */}
         <IsoBox
-          u0={23}
-          v0={19}
-          u1={51}
-          v1={47}
+          u0={26}
+          v0={12}
+          u1={54}
+          v1={38}
           z0={5}
           z1={7.5}
           topFill="var(--ws-topo-metal-right)"
           leftFill="var(--ws-topo-pcb-right)"
           rightFill="var(--ws-topo-pcb-right)"
           stroke={isSelected('cpu') ? 'var(--accent-cpu)' : 'var(--ws-topo-edge)'}
-          strokeWidth={isSelected('cpu') ? 1.4 : 0.8}
+          strokeWidth={isSelected('cpu') ? 1.45 : 0.8}
         />
 
         {/* Metallic Socket Retention Lever Arm */}
         <polyline
-          points={pts([iso(52.2, 21, 7.2), iso(52.2, 46, 7.2), iso(50, 47.5, 7.2)])}
+          points={pts([iso(55.2, 14, 7.2), iso(55.2, 37, 7.2), iso(53, 38.5, 7.2)])}
           fill="none"
           stroke="var(--ws-topo-metal-top)"
           strokeWidth="1.5"
           strokeLinecap="round"
         />
 
-        {/* CPU Fiberglass Substrate Layer */}
+        {/* CPU Fiberglass Substrate */}
         <IsoBox
-          u0={25.5}
-          v0={21.5}
-          u1={48.5}
-          v1={44.5}
+          u0={28.5}
+          v0={14.2}
+          u1={51.5}
+          v1={35.8}
           z0={7.5}
           z1={10}
           topFill={isSelected('cpu') ? 'var(--accent-cpu)' : 'var(--ws-topo-pcb-top)'}
@@ -575,12 +673,12 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
 
         {/* Stepped Brushed-Nickel Integrated Heat Spreader (IHS) */}
         <IsoBox
-          u0={27.5}
-          v0={23.5}
-          u1={46.5}
-          v1={42.5}
+          u0={30.5}
+          v0={16.2}
+          u1={49.5}
+          v1={33.8}
           z0={10}
-          z1={15}
+          z1={15.2}
           topFill={`url(#${ihsGradId})`}
           leftFill="var(--ws-topo-metal-left)"
           rightFill="var(--ws-topo-metal-right)"
@@ -588,17 +686,17 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
           strokeWidth={isSelected('cpu') ? 1.7 : 0.9}
         />
 
-        {/* Live breathing CPU thermal/load core indicator on IHS top */}
+        {/* Live breathing CPU thermal/load core indicator */}
         {(() => {
-          const [cx, cy] = iso(37, 33, 15.25);
+          const [cx, cy] = iso(40, 25, 15.45);
           return (
             <g className="mb-core-glow" style={{ animationDuration: `${cpuPulseSec.toFixed(2)}s` }}>
-              <ellipse cx={cx} cy={cy} rx="14" ry="7.2" fill={`url(#${cpuCoreGlowId})`} />
+              <ellipse cx={cx} cy={cy} rx="13.5" ry="7" fill={`url(#${cpuCoreGlowId})`} />
               <ellipse
                 cx={cx}
                 cy={cy}
-                rx="9.5"
-                ry="4.8"
+                rx="9.2"
+                ry="4.6"
                 fill="none"
                 stroke="var(--accent-cpu)"
                 strokeWidth={isSelected('cpu') ? 1.5 : 1.1}
@@ -607,37 +705,36 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
           );
         })()}
 
-        {/* Etched die outline + gold Pin-1 orientation marker */}
+        {/* Etched die outline + gold Pin-1 triangle */}
         <polygon
-          points={pts([iso(31.5, 27.5, 15.2), iso(42.5, 27.5, 15.2), iso(42.5, 38.5, 15.2), iso(31.5, 38.5, 15.2)])}
+          points={pts([iso(34.5, 19.5, 15.4), iso(45.5, 19.5, 15.4), iso(45.5, 30.5, 15.4), iso(34.5, 30.5, 15.4)])}
           fill="none"
           stroke={isSelected('cpu') ? 'var(--accent-cpu)' : 'var(--ws-topo-edge)'}
           strokeWidth="0.85"
           opacity={isSelected('cpu') ? 1 : 0.55}
         />
         <polygon
-          points={pts([iso(28.5, 41.2, 15.2), iso(31.2, 41.2, 15.2), iso(28.5, 38.5, 15.2)])}
+          points={pts([iso(31.5, 32.6, 15.4), iso(34.2, 32.6, 15.4), iso(31.5, 30, 15.4)])}
           fill="var(--ws-topo-copper)"
         />
       </g>
 
-      {/* ===== 5. 4× UPRIGHT DDR5 DIMM RAM MODULES WITH LIVE DIFFUSER BARS ===== */}
+      {/* ===== 5. 4× VERTICAL DDR5 DIMM RAM SLOTS (Right of CPU — Standard ATX) ===== */}
       <g
         className="cursor-pointer"
         onClick={() => onToggleNode('ram')}
         opacity={isDimmed('ram') ? 0.45 : 1}
       >
-        {[52, 57.5, 63, 68.5].map((vStart, idx) => {
-          // Light intensity scales with live RAM usage across the 4 sticks
+        {[61, 66.5, 72, 77.5].map((uStart, idx) => {
           const stickActive = ramLoad >= idx * 22;
           return (
             <g key={`dimm-${idx}`}>
-              {/* DIMM plastic slot base + retention clips */}
+              {/* Vertical DIMM plastic slot base */}
               <IsoBox
-                u0={12.8}
-                v0={vStart - 0.5}
-                u1={39.2}
-                v1={vStart + 3.1}
+                u0={uStart - 0.5}
+                v0={8}
+                u1={uStart + 3.1}
+                v1={43.5}
                 z0={5}
                 z1={7.8}
                 topFill="var(--ws-topo-pcb-right)"
@@ -646,27 +743,27 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
                 stroke="var(--ws-topo-edge)"
                 strokeWidth={0.5}
               />
-              {/* Upright anodized aluminum heatspreader */}
+              {/* Upright anodized aluminum RAM heatspreader */}
               <IsoBox
-                u0={14.5}
-                v0={vStart}
-                u1={37.5}
-                v1={vStart + 2.6}
+                u0={uStart}
+                v0={9.5}
+                u1={uStart + 2.6}
+                v1={42}
                 z0={7.8}
-                z1={24.6}
+                z1={24.5}
                 topFill="var(--ws-topo-metal-top)"
                 leftFill="var(--ws-topo-metal-left)"
                 rightFill="var(--ws-topo-metal-right)"
                 stroke={isSelected('ram') ? 'var(--accent-ram)' : 'var(--ws-topo-edge)'}
                 strokeWidth={isSelected('ram') ? 1.15 : 0.6}
               />
-              {/* Glowing top RGB/LED diffuser bar with staggered live breathing */}
+              {/* Glowing top RGB diffuser bar scaling with live RAM load */}
               <polygon
                 points={pts([
-                  iso(15, vStart + 0.3, 25.1),
-                  iso(37, vStart + 0.3, 25.1),
-                  iso(37, vStart + 2.3, 25.1),
-                  iso(15, vStart + 2.3, 25.1),
+                  iso(uStart + 0.3, 10, 25),
+                  iso(uStart + 2.3, 10, 25),
+                  iso(uStart + 2.3, 41.5, 25),
+                  iso(uStart + 0.3, 41.5, 25),
                 ])}
                 fill="var(--accent-ram)"
                 className={stickActive ? 'mb-core-glow' : undefined}
@@ -685,349 +782,7 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
         })}
       </g>
 
-      {/* ===== 6. PCH CHIPSET ARMOR HEATSINK & CR2032 SILVER CMOS BATTERY ===== */}
-      <g opacity={selectedNode === 'all' ? 0.94 : 0.52}>
-        {/* Silver CMOS coin cell */}
-        {(() => {
-          const [cx, cy] = iso(46, 56, 5.4);
-          return (
-            <>
-              <ellipse cx={cx} cy={cy} rx="6.6" ry="3.5" fill="var(--ws-topo-pcb-right)" stroke="var(--ws-topo-edge)" strokeWidth="0.7" />
-              <ellipse cx={cx} cy={cy - 1.1} rx="5.1" ry="2.6" fill="var(--ws-topo-metal-top)" stroke="var(--ws-topo-edge)" strokeWidth="0.55" />
-              <path d={`M ${cx - 1.8} ${cy - 1.1} L ${cx + 1.8} ${cy - 1.1} M ${cx} ${cy - 2.1} L ${cx} ${cy - 0.1}`} stroke="var(--ws-topo-pcb-right)" strokeWidth="0.6" opacity="0.7" />
-            </>
-          );
-        })()}
-      </g>
-
-      {/* ===== 7. FLAGSHIP DUAL-FAN 3D PCIe GRAPHICS CARD (GPU) WITH SPINNING FANS ===== */}
-      <g
-        className="cursor-pointer"
-        onClick={() => onToggleNode('gpu')}
-        opacity={isDimmed('gpu') ? 0.48 : 1}
-      >
-        {/* Steel-reinforced PCIe x16 Slot */}
-        <IsoBox
-          u0={65}
-          v0={18}
-          u1={71}
-          v1={55}
-          z0={5}
-          z1={8}
-          topFill="var(--ws-topo-metal-top)"
-          leftFill="var(--ws-topo-metal-left)"
-          rightFill="var(--ws-topo-metal-right)"
-          strokeWidth={0.6}
-        />
-
-        {/* Dual-slot GPU Cooler Shroud & Brushed Metal Backplate */}
-        <IsoBox
-          u0={60}
-          v0={15}
-          u1={76}
-          v1={58}
-          z0={7.5}
-          z1={30}
-          topFill={`url(#${gpuGradId})`}
-          leftFill="var(--ws-topo-metal-left)"
-          rightFill="var(--ws-topo-metal-right)"
-          stroke={isSelected('gpu') ? 'var(--accent-gpu)' : 'var(--ws-topo-edge)'}
-          strokeWidth={isSelected('gpu') ? 1.65 : 0.9}
-        />
-
-        {/* Backplate flow-through vent cutout */}
-        <polygon
-          points={pts([iso(62.5, 19, 30.3), iso(73.5, 19, 30.3), iso(73.5, 31, 30.3), iso(62.5, 31, 30.3)])}
-          fill="var(--ws-topo-pcb-right)"
-          stroke="var(--ws-topo-edge)"
-          strokeWidth="0.55"
-        />
-        {[22, 25, 28].map((vLine) => (
-          <line
-            key={`gpu-vent-${vLine}`}
-            x1={iso(63.5, vLine, 30.4)[0]}
-            y1={iso(63.5, vLine, 30.4)[1]}
-            x2={iso(72.5, vLine, 30.4)[0]}
-            y2={iso(72.5, vLine, 30.4)[1]}
-            stroke="var(--ws-topo-metal-top)"
-            strokeWidth="0.9"
-            opacity="0.72"
-          />
-        ))}
-
-        {/* Visible copper heatpipes along GPU front end (v = 58) */}
-        {[14, 21].map((zPipe) => (
-          <line
-            key={`gpu-pipe-${zPipe}`}
-            x1={iso(62, 58.2, zPipe)[0]}
-            y1={iso(62, 58.2, zPipe)[1]}
-            x2={iso(74, 58.2, zPipe)[0]}
-            y2={iso(74, 58.2, zPipe)[1]}
-            stroke="var(--ws-topo-copper)"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-            opacity="0.86"
-          />
-        ))}
-
-        {/* Glowing GPU Edge Light Bar */}
-        <line
-          x1={iso(75.5, 20, 29.8)[0]}
-          y1={iso(75.5, 20, 29.8)[1]}
-          x2={iso(75.5, 53, 29.8)[0]}
-          y2={iso(75.5, 53, 29.8)[1]}
-          stroke="var(--accent-gpu)"
-          strokeWidth={isSelected('gpu') ? 2.8 : 2}
-          strokeLinecap="round"
-          className="mb-core-glow"
-          style={{ animationDuration: `${(fanSpinSec * 1.8).toFixed(2)}s` }}
-        />
-
-        {/* TWO TRUE 3D ISOMETRIC SPINNING AXIAL FANS */}
-        <IsoSpinningGpuFan
-          u={76}
-          vc={26.8}
-          zc={18.8}
-          radius={8.4}
-          spinDurationSec={fanSpinSec}
-          accent="var(--accent-gpu)"
-          active={isSelected('gpu')}
-        />
-        <IsoSpinningGpuFan
-          u={76}
-          vc={46.2}
-          zc={18.8}
-          radius={8.4}
-          spinDurationSec={fanSpinSec * 1.04}
-          accent="var(--accent-gpu)"
-          active={isSelected('gpu')}
-        />
-      </g>
-
-      {/* ===== 8. NETWORK NIC (SHIELDED RJ45 + BRAIDED CAT6A CABLE + DUAL WI-FI ANTENNAS) ===== */}
-      <g
-        className="cursor-pointer"
-        onClick={() => onToggleNode('network')}
-        opacity={isDimmed('network') ? 0.45 : 1}
-      >
-        {/* Shielded RJ45 Ethernet Housing */}
-        <IsoBox
-          u0={24}
-          v0={78}
-          u1={37}
-          v1={93}
-          z0={5}
-          z1={15.5}
-          topFill="var(--ws-topo-metal-top)"
-          leftFill="var(--ws-topo-metal-left)"
-          rightFill="var(--ws-topo-metal-right)"
-          stroke={isSelected('network') ? 'var(--accent-net)' : 'var(--ws-topo-edge)'}
-          strokeWidth={isSelected('network') ? 1.5 : 0.85}
-        />
-
-        {/* Recessed RJ45 port opening on left-front face */}
-        <polygon
-          points={pts([iso(26.5, 93.2, 13.2), iso(34.5, 93.2, 13.2), iso(34.5, 93.2, 7.2), iso(26.5, 93.2, 7.2)])}
-          fill="var(--ws-topo-pcb-right)"
-          stroke="var(--ws-topo-edge)"
-          strokeWidth="0.6"
-        />
-
-        {/* Live blinking RJ45 Link (green) & Activity (amber) LEDs */}
-        <circle
-          cx={iso(26, 93.3, 14.3)[0]}
-          cy={iso(26, 93.3, 14.3)[1]}
-          r="1.5"
-          fill="var(--accent-gpu)"
-          opacity={telemetry.networkOnline ? 0.95 : 0.25}
-        />
-        <circle
-          cx={iso(35, 93.3, 14.3)[0]}
-          cy={iso(35, 93.3, 14.3)[1]}
-          r="1.5"
-          fill="var(--accent-net)"
-          className={telemetry.networkOnline ? 'mb-led-active' : undefined}
-          style={telemetry.networkOnline ? { animationDuration: '0.85s' } : undefined}
-        />
-
-        {/* Plugged-in RJ45 Modular Connector + Strain-Relief Boot */}
-        <IsoBox
-          u0={27.8}
-          v0={93}
-          u1={33.2}
-          v1={97.2}
-          z0={7.8}
-          z1={12.4}
-          topFill="var(--ws-topo-pcb-left)"
-          leftFill="var(--ws-topo-pcb-right)"
-          rightFill="var(--ws-topo-pcb-right)"
-          stroke="var(--ws-topo-edge)"
-          strokeWidth={0.55}
-        />
-        <IsoBox
-          u0={28.8}
-          v0={97.2}
-          u1={32.2}
-          v1={101}
-          z0={8.4}
-          z1={11.8}
-          topFill="var(--ws-topo-metal-left)"
-          leftFill="var(--ws-topo-metal-right)"
-          rightFill="var(--ws-topo-pcb-right)"
-          stroke="var(--ws-topo-edge)"
-          strokeWidth={0.5}
-        />
-
-        {/* Curved Braided Cat6A Network Cable + Live Packet Flow Pulse */}
-        <path
-          d={netCableShadowPath}
-          fill="none"
-          stroke="#000000"
-          strokeWidth="5.5"
-          strokeLinecap="round"
-          opacity="0.22"
-        />
-        <path
-          d={netCablePath}
-          fill="none"
-          stroke="var(--ws-topo-pcb-right)"
-          strokeWidth="5.4"
-          strokeLinecap="round"
-        />
-        <path
-          d={netCablePath}
-          fill="none"
-          stroke="var(--ws-topo-metal-top)"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          opacity="0.42"
-        />
-        <path
-          d={netCablePath}
-          fill="none"
-          stroke="var(--accent-net)"
-          strokeWidth={isSelected('network') ? 2.4 : 1.7}
-          strokeLinecap="round"
-          className="mb-cable-pulse"
-          style={{ animationDuration: `${netPulseSec}s` }}
-          opacity={telemetry.networkOnline ? 0.95 : 0.3}
-        />
-
-        {/* Twin Gold SMA Coaxial Connectors + Dual-Band Stub Wi-Fi Antennas */}
-        {[82, 89].map((vJack) => {
-          const [jx, jy] = iso(40.5, vJack, 10.5);
-          return (
-            <g key={`sma-${vJack}`}>
-              <IsoBox
-                u0={38}
-                v0={vJack - 1.9}
-                u1={42.4}
-                v1={vJack + 1.9}
-                z0={5}
-                z1={10.5}
-                topFill="var(--ws-topo-copper)"
-                leftFill="var(--ws-topo-copper)"
-                rightFill="var(--ws-topo-metal-right)"
-                strokeWidth={0.5}
-              />
-              {/* Compact vertical matte stub antenna */}
-              <line
-                x1={jx}
-                y1={jy}
-                x2={jx - 3.5}
-                y2={jy - 13}
-                stroke="var(--ws-topo-pcb-right)"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-              />
-              <line
-                x1={jx}
-                y1={jy}
-                x2={jx - 3.5}
-                y2={jy - 13}
-                stroke="var(--ws-topo-metal-top)"
-                strokeWidth="0.9"
-                strokeLinecap="round"
-                opacity="0.45"
-              />
-            </g>
-          );
-        })}
-      </g>
-
-      {/* ===== 9. M.2 2280 NVMe SSD WITH RIBBED THERMAL HEATSINK & ACTIVITY LED ===== */}
-      <g
-        className="cursor-pointer"
-        onClick={() => onToggleNode('storage')}
-        opacity={isDimmed('storage') ? 0.45 : 1}
-      >
-        <IsoBox
-          u0={52}
-          v0={69}
-          u1={55.5}
-          v1={83}
-          z0={5}
-          z1={9.2}
-          topFill="var(--ws-topo-pcb-right)"
-          leftFill="var(--ws-topo-pcb-right)"
-          rightFill="var(--ws-topo-pcb-right)"
-          strokeWidth={0.6}
-        />
-        <IsoBox
-          u0={55.5}
-          v0={70}
-          u1={80}
-          v1={82}
-          z0={5.5}
-          z1={10.5}
-          topFill="var(--ws-topo-metal-top)"
-          leftFill="var(--ws-topo-metal-left)"
-          rightFill="var(--ws-topo-metal-right)"
-          stroke={isSelected('storage') ? 'var(--accent-disk)' : 'var(--ws-topo-edge)'}
-          strokeWidth={isSelected('storage') ? 1.5 : 0.85}
-        />
-        {[72.5, 75, 77.5, 79.8].map((vRib) => (
-          <line
-            key={`m2-rib-${vRib}`}
-            x1={iso(57, vRib, 10.7)[0]}
-            y1={iso(57, vRib, 10.7)[1]}
-            x2={iso(76.5, vRib, 10.7)[0]}
-            y2={iso(76.5, vRib, 10.7)[1]}
-            stroke="var(--ws-topo-pcb-right)"
-            strokeWidth="1"
-            opacity="0.65"
-          />
-        ))}
-        <ellipse
-          cx={iso(78.5, 76, 10.8)[0]}
-          cy={iso(78.5, 76, 10.8)[1]}
-          rx="2.3"
-          ry="1.2"
-          fill="var(--ws-topo-copper)"
-          stroke="var(--ws-topo-edge)"
-          strokeWidth="0.5"
-        />
-        {/* Live NVMe read/write accent strip + blinking activity LED */}
-        <line
-          x1={iso(56.5, 81.8, 10.4)[0]}
-          y1={iso(56.5, 81.8, 10.4)[1]}
-          x2={iso(68, 81.8, 10.4)[0]}
-          y2={iso(68, 81.8, 10.4)[1]}
-          stroke="var(--accent-disk)"
-          strokeWidth={isSelected('storage') ? 2.2 : 1.5}
-          strokeLinecap="round"
-        />
-        <circle
-          cx={iso(57.2, 71.2, 10.8)[0]}
-          cy={iso(57.2, 71.2, 10.8)[1]}
-          r="1.5"
-          fill="var(--accent-disk)"
-          className="mb-led-active"
-          style={{ animationDuration: telemetry.diskPct > 75 ? '0.6s' : '1.3s' }}
-        />
-      </g>
-
-      {/* ===== 10. 24-PIN ATX POWER HEADER & BRAIDED POWER CABLE HARNESS ===== */}
+      {/* ===== 6. 24-PIN ATX MAIN POWER CONNECTOR & BRAIDED HARNESS (Right Edge) ===== */}
       <g
         className="cursor-pointer"
         onClick={() => onToggleNode('power')}
@@ -1046,14 +801,14 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
           d={atxCablePath}
           fill="none"
           stroke="var(--ws-topo-pcb-right)"
-          strokeWidth="7"
+          strokeWidth="6.8"
           strokeLinecap="round"
         />
         <path
           d={atxCablePath}
           fill="none"
           stroke="var(--ws-topo-metal-top)"
-          strokeWidth="2.4"
+          strokeWidth="2.3"
           strokeLinecap="round"
           opacity="0.35"
         />
@@ -1070,10 +825,10 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
         />
 
         <IsoBox
-          u0={85}
-          v0={45}
-          u1={94.5}
-          v1={74}
+          u0={87}
+          v0={15}
+          u1={95}
+          v1={42}
           z0={5}
           z1={16.5}
           topFill="var(--ws-topo-pcb-left)"
@@ -1084,9 +839,9 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
         />
         {/* 2×9 visible ATX copper pin sockets */}
         {Array.from({ length: 9 }).map((_, idx) => {
-          const vPin = 47.5 + idx * 2.9;
-          const [p1x, p1y] = iso(88, vPin, 16.7);
-          const [p2x, p2y] = iso(91.5, vPin, 16.7);
+          const vPin = 17.5 + idx * 2.75;
+          const [p1x, p1y] = iso(89.5, vPin, 16.7);
+          const [p2x, p2y] = iso(92.5, vPin, 16.7);
           return (
             <g key={`atx-pin-${idx}`}>
               <circle cx={p1x} cy={p1y} r="1.05" fill="var(--ws-topo-copper)" opacity="0.85" />
@@ -1094,26 +849,310 @@ export const IsometricMotherboardSvg = memo(function IsometricMotherboardSvg({
             </g>
           );
         })}
-        <IsoCapacitor u={81.5} v={52} />
-        <IsoCapacitor u={81.5} v={60} />
         <line
-          x1={iso(94.6, 48, 15.5)[0]}
-          y1={iso(94.6, 48, 15.5)[1]}
-          x2={iso(94.6, 71, 15.5)[0]}
-          y2={iso(94.6, 71, 15.5)[1]}
+          x1={iso(95.1, 17, 15.5)[0]}
+          y1={iso(95.1, 17, 15.5)[1]}
+          x2={iso(95.1, 40, 15.5)[0]}
+          y2={iso(95.1, 40, 15.5)[1]}
           stroke="var(--accent-temp)"
           strokeWidth={isSelected('power') ? 2.4 : 1.6}
           strokeLinecap="round"
         />
       </g>
 
+      {/* ===== 7. DUAL-FAN HORIZONTAL PCIe x16 GRAPHICS CARD (Center-Left Foreground) ===== */}
+      <g
+        className="cursor-pointer"
+        onClick={() => onToggleNode('gpu')}
+        opacity={isDimmed('gpu') ? 0.48 : 1}
+      >
+        {/* Steel-reinforced horizontal PCIe x16 Slot */}
+        <IsoBox
+          u0={12}
+          v0={53}
+          u1={55}
+          v1={59}
+          z0={5}
+          z1={8}
+          topFill="var(--ws-topo-metal-top)"
+          leftFill="var(--ws-topo-metal-left)"
+          rightFill="var(--ws-topo-metal-right)"
+          strokeWidth={0.6}
+        />
+
+        {/* Dual-slot Horizontal GPU Cooler Shroud & Brushed Metal Backplate */}
+        <IsoBox
+          u0={8}
+          v0={50}
+          u1={59}
+          v1={66}
+          z0={7.5}
+          z1={29.5}
+          topFill={`url(#${gpuGradId})`}
+          leftFill="var(--ws-topo-metal-left)"
+          rightFill="var(--ws-topo-metal-right)"
+          stroke={isSelected('gpu') ? 'var(--accent-gpu)' : 'var(--ws-topo-edge)'}
+          strokeWidth={isSelected('gpu') ? 1.65 : 0.9}
+        />
+
+        {/* Backplate flow-through vent cutout on GPU top face */}
+        <polygon
+          points={pts([iso(43, 52.5, 29.8), iso(56, 52.5, 29.8), iso(56, 63.5, 29.8), iso(43, 63.5, 29.8)])}
+          fill="var(--ws-topo-pcb-right)"
+          stroke="var(--ws-topo-edge)"
+          strokeWidth="0.55"
+        />
+        {[46, 49.5, 53].map((uLine) => (
+          <line
+            key={`gpu-vent-${uLine}`}
+            x1={iso(uLine, 53.5, 29.9)[0]}
+            y1={iso(uLine, 53.5, 29.9)[1]}
+            x2={iso(uLine, 62.5, 29.9)[0]}
+            y2={iso(uLine, 62.5, 29.9)[1]}
+            stroke="var(--ws-topo-metal-top)"
+            strokeWidth="0.9"
+            opacity="0.72"
+          />
+        ))}
+
+        {/* Visible copper heatpipes on GPU right end (u = 59) */}
+        {[14, 21].map((zPipe) => (
+          <line
+            key={`gpu-pipe-${zPipe}`}
+            x1={iso(59.2, 52, zPipe)[0]}
+            y1={iso(59.2, 52, zPipe)[1]}
+            x2={iso(59.2, 64, zPipe)[0]}
+            y2={iso(59.2, 64, zPipe)[1]}
+            stroke="var(--ws-topo-copper)"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            opacity="0.86"
+          />
+        ))}
+
+        {/* Glowing GPU Edge Light Bar along top-front bevel */}
+        <line
+          x1={iso(12, 65.5, 29.3)[0]}
+          y1={iso(12, 65.5, 29.3)[1]}
+          x2={iso(55, 65.5, 29.3)[0]}
+          y2={iso(55, 65.5, 29.3)[1]}
+          stroke="var(--accent-gpu)"
+          strokeWidth={isSelected('gpu') ? 2.8 : 2}
+          strokeLinecap="round"
+          className="mb-core-glow"
+          style={{ animationDuration: `${(fanSpinSec * 1.8).toFixed(2)}s` }}
+        />
+
+        {/* TWO TRUE 3D ISOMETRIC SPINNING AXIAL FANS on front-left face (v = 66) */}
+        <IsoSpinningGpuFan
+          uc={22.5}
+          v={66}
+          zc={18.5}
+          radius={8.4}
+          spinDurationSec={fanSpinSec}
+          accent="var(--accent-gpu)"
+          active={isSelected('gpu')}
+        />
+        <IsoSpinningGpuFan
+          uc={44.5}
+          v={66}
+          zc={18.5}
+          radius={8.4}
+          spinDurationSec={fanSpinSec * 1.04}
+          accent="var(--accent-gpu)"
+          active={isSelected('gpu')}
+        />
+      </g>
+
+      {/* ===== 8. CHIPSET (SOUTHBRIDGE) HEATSINK + CR2032 CMOS BATTERY (Lower-Right) ===== */}
+      <g opacity={selectedNode === 'all' ? 0.95 : 0.52}>
+        {/* Brushed-metal PCH / Southbridge Heatsink */}
+        <IsoBox
+          u0={67}
+          v0={55}
+          u1={84}
+          v1={73}
+          z0={5}
+          z1={11.5}
+          topFill="var(--ws-topo-metal-top)"
+          leftFill="var(--ws-topo-metal-left)"
+          rightFill="var(--ws-topo-metal-right)"
+          stroke="var(--ws-topo-edge)"
+          strokeWidth={0.8}
+        />
+        {/* Machined diagonal grooves on Chipset heatsink */}
+        {[59, 64, 69].map((vGroove) => (
+          <line
+            key={`pch-${vGroove}`}
+            x1={iso(69.5, vGroove, 11.7)[0]}
+            y1={iso(69.5, vGroove, 11.7)[1]}
+            x2={iso(81.5, vGroove, 11.7)[0]}
+            y2={iso(81.5, vGroove, 11.7)[1]}
+            stroke="var(--ws-topo-pcb-right)"
+            strokeWidth="1.1"
+            opacity="0.65"
+          />
+        ))}
+        {/* Silver CR2032 CMOS Coin Battery right next to Southbridge (Exact ATX Position) */}
+        {(() => {
+          const [cx, cy] = iso(90.5, 56, 5.4);
+          return (
+            <>
+              <ellipse cx={cx} cy={cy} rx="6.6" ry="3.5" fill="var(--ws-topo-pcb-right)" stroke="var(--ws-topo-edge)" strokeWidth="0.7" />
+              <ellipse cx={cx} cy={cy - 1.1} rx="5.1" ry="2.6" fill="var(--ws-topo-metal-top)" stroke="var(--ws-topo-edge)" strokeWidth="0.55" />
+              <path d={`M ${cx - 1.8} ${cy - 1.1} L ${cx + 1.8} ${cy - 1.1} M ${cx} ${cy - 2.1} L ${cx} ${cy - 0.1}`} stroke="var(--ws-topo-pcb-right)" strokeWidth="0.6" opacity="0.7" />
+            </>
+          );
+        })()}
+        <IsoCapacitor u={90} v={67} />
+        <IsoCapacitor u={90} v={73} />
+      </g>
+
+      {/* ===== 9. M.2 2280 NVMe SSD + BOTTOM SATA PORTS (Storage Subsystem) ===== */}
+      <g
+        className="cursor-pointer"
+        onClick={() => onToggleNode('storage')}
+        opacity={isDimmed('storage') ? 0.45 : 1}
+      >
+        {/* M.2 Connector Header (positioned horizontally below primary PCIe x16) */}
+        <IsoBox
+          u0={24}
+          v0={73}
+          u1={27.5}
+          v1={84.5}
+          z0={5}
+          z1={9.2}
+          topFill="var(--ws-topo-pcb-right)"
+          leftFill="var(--ws-topo-pcb-right)"
+          rightFill="var(--ws-topo-pcb-right)"
+          strokeWidth={0.6}
+        />
+        {/* M.2 2280 NVMe Ribbed Aluminum Thermal Shield */}
+        <IsoBox
+          u0={27.5}
+          v0={74}
+          u1={54.5}
+          v1={83.5}
+          z0={5.5}
+          z1={10.5}
+          topFill="var(--ws-topo-metal-top)"
+          leftFill="var(--ws-topo-metal-left)"
+          rightFill="var(--ws-topo-metal-right)"
+          stroke={isSelected('storage') ? 'var(--accent-disk)' : 'var(--ws-topo-edge)'}
+          strokeWidth={isSelected('storage') ? 1.55 : 0.85}
+        />
+        {[76.2, 78.7, 81.2].map((vRib) => (
+          <line
+            key={`m2-rib-${vRib}`}
+            x1={iso(29, vRib, 10.7)[0]}
+            y1={iso(29, vRib, 10.7)[1]}
+            x2={iso(51, vRib, 10.7)[0]}
+            y2={iso(51, vRib, 10.7)[1]}
+            stroke="var(--ws-topo-pcb-right)"
+            strokeWidth="1"
+            opacity="0.65"
+          />
+        ))}
+        {/* M.2 Mounting Screw & Live NVMe Activity LED */}
+        <ellipse
+          cx={iso(52.8, 78.7, 10.8)[0]}
+          cy={iso(52.8, 78.7, 10.8)[1]}
+          rx="2.2"
+          ry="1.15"
+          fill="var(--ws-topo-copper)"
+          stroke="var(--ws-topo-edge)"
+          strokeWidth="0.5"
+        />
+        <line
+          x1={iso(28.5, 83.2, 10.4)[0]}
+          y1={iso(28.5, 83.2, 10.4)[1]}
+          x2={iso(43, 83.2, 10.4)[0]}
+          y2={iso(43, 83.2, 10.4)[1]}
+          stroke="var(--accent-disk)"
+          strokeWidth={isSelected('storage') ? 2.2 : 1.5}
+          strokeLinecap="round"
+        />
+        <circle
+          cx={iso(29.2, 75.2, 10.8)[0]}
+          cy={iso(29.2, 75.2, 10.8)[1]}
+          r="1.5"
+          fill="var(--accent-disk)"
+          className="mb-led-active"
+          style={{ animationDuration: telemetry.diskPct > 75 ? '0.6s' : '1.3s' }}
+        />
+
+        {/* Dual Serial ATA (SATA) Ports along bottom edge (matching ATX diagram) */}
+        {[58, 66].map((uSata) => (
+          <IsoBox
+            key={`sata-${uSata}`}
+            u0={uSata}
+            v0={89}
+            u1={uSata + 6.2}
+            v1={95.5}
+            z0={5}
+            z1={9.8}
+            topFill="var(--ws-topo-pcb-left)"
+            leftFill="var(--ws-topo-pcb-right)"
+            rightFill="var(--ws-topo-pcb-right)"
+            stroke={isSelected('storage') ? 'var(--accent-disk)' : 'var(--ws-topo-edge)'}
+            strokeWidth={0.65}
+          />
+        ))}
+      </g>
+
+      {/* ===== 10. SECONDARY PCIe EXPANSION SLOTS & FRONT PANEL HEADER PINS ===== */}
+      <g opacity={selectedNode === 'all' ? 0.9 : 0.48}>
+        {/* Secondary Horizontal Expansion Slots (Lower-Left) */}
+        {[88, 93.5].map((vSlot, idx) => (
+          <IsoBox
+            key={`pci-slot-${idx}`}
+            u0={12}
+            v0={vSlot}
+            u1={idx === 0 ? 48 : 38}
+            v1={vSlot + 3}
+            z0={5}
+            z1={7.8}
+            topFill="var(--ws-topo-metal-left)"
+            leftFill="var(--ws-topo-pcb-right)"
+            rightFill="var(--ws-topo-pcb-right)"
+            stroke="var(--ws-topo-edge)"
+            strokeWidth={0.55}
+          />
+        ))}
+
+        {/* Front Panel Header Pins & USB Headers (Bottom-Right Corner) */}
+        <IsoBox
+          u0={77}
+          v0={89}
+          u1={92}
+          v1={95}
+          z0={5}
+          z1={8.2}
+          topFill="var(--ws-topo-pcb-right)"
+          leftFill="var(--ws-topo-pcb-right)"
+          rightFill="var(--ws-topo-pcb-right)"
+          stroke="var(--ws-topo-edge)"
+          strokeWidth={0.5}
+        />
+        {[79.5, 83, 86.5, 90].map((uPin) => (
+          <circle
+            key={`fp-${uPin}`}
+            cx={iso(uPin, 92, 8.5)[0]}
+            cy={iso(uPin, 92, 8.5)[1]}
+            r="1.05"
+            fill="var(--ws-topo-copper)"
+            opacity="0.85"
+          />
+        ))}
+      </g>
+
       {/* ===== 11. LEADER PIN MARKERS (Synced with Floating Telemetry Pills) ===== */}
       {(
         [
+          ['network', 'var(--accent-net)'],
           ['cpu', 'var(--accent-cpu)'],
           ['ram', 'var(--accent-ram)'],
           ['gpu', 'var(--accent-gpu)'],
-          ['network', 'var(--accent-net)'],
           ['storage', 'var(--accent-disk)'],
           ['power', 'var(--accent-temp)'],
         ] as Array<[Exclude<TopologyNodeId, 'all'>, string]>

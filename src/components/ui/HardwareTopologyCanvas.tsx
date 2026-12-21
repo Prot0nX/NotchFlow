@@ -67,7 +67,7 @@ export const HardwareTopologyCanvas = memo(function HardwareTopologyCanvas({
       value: formatPercent(cpuVal, 0),
       color: 'var(--accent-cpu)',
       xPct: 50,
-      yPct: 12,
+      yPct: 11,
       Icon: Cpu,
     },
     {
@@ -75,8 +75,8 @@ export const HardwareTopologyCanvas = memo(function HardwareTopologyCanvas({
       label: t.ram,
       value: formatPercent(ramVal, 0),
       color: 'var(--accent-ram)',
-      xPct: 14,
-      yPct: 36,
+      xPct: 86,
+      yPct: 22,
       Icon: MemoryStick,
     },
     {
@@ -84,8 +84,8 @@ export const HardwareTopologyCanvas = memo(function HardwareTopologyCanvas({
       label: t.gpu,
       value: formatPercent(gpuVal, 0),
       color: 'var(--accent-gpu)',
-      xPct: 86,
-      yPct: 30,
+      xPct: 14,
+      yPct: 68,
       Icon: MonitorUp,
     },
     {
@@ -93,8 +93,8 @@ export const HardwareTopologyCanvas = memo(function HardwareTopologyCanvas({
       label: t.network,
       value: pingVal !== null ? `${Math.round(pingVal)}ms` : 'N/A',
       color: 'var(--accent-net)',
-      xPct: 15,
-      yPct: 76,
+      xPct: 14,
+      yPct: 24,
       Icon: Wifi,
     },
     {
@@ -103,7 +103,7 @@ export const HardwareTopologyCanvas = memo(function HardwareTopologyCanvas({
       value: formatPercent(diskVal, 0),
       color: 'var(--accent-disk)',
       xPct: 50,
-      yPct: 88,
+      yPct: 89,
       Icon: HardDrive,
     },
     {
@@ -116,8 +116,8 @@ export const HardwareTopologyCanvas = memo(function HardwareTopologyCanvas({
             ? formatPercent(batVal, 0)
             : 'N/A',
       color: 'var(--accent-temp)',
-      xPct: 85,
-      yPct: 76,
+      xPct: 86,
+      yPct: 68,
       Icon: Zap,
     },
   ];
@@ -181,20 +181,20 @@ export const HardwareTopologyCanvas = memo(function HardwareTopologyCanvas({
                 transitionProperty: 'transform, border-color, background-color, box-shadow',
                 transitionDuration: '150ms',
               }}
-              className={`absolute flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs shadow-[var(--ws-shadow-pill)] backdrop-blur-md ${
+              className={`absolute flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs shadow-[var(--ws-shadow-pill)] backdrop-blur-md ${
                 active
                   ? 'bg-[var(--ws-nav-active-bg)] text-[var(--ws-nav-active-fg)]'
                   : 'bg-[var(--ws-nav-bg)] text-[var(--ws-text-primary)] hover:border-[var(--ws-border-strong)]'
               }`}
             >
               <span
-                className="flex h-5 w-5 items-center justify-center rounded-full"
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
                 style={{ backgroundColor: `${node.color}22`, color: node.color }}
               >
                 <Icon size={12} />
               </span>
-              <span className="font-semibold">{node.label}</span>
-              <span className="telemetry-value font-bold" style={{ color: node.color }}>
+              <span className="font-semibold whitespace-nowrap">{node.label}</span>
+              <span className="telemetry-value whitespace-nowrap font-bold" style={{ color: node.color }}>
                 {node.value}
               </span>
             </button>
