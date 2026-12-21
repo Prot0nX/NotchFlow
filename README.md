@@ -14,7 +14,7 @@ Built with **Rust + Tauri 2 + Win32 + Tokio + SQLite** and **React 19 + TypeScri
 ![NotchFlow Studio Analytics Overview (English Dark - Syntrix)](assets/screenshots/studio-en-dark-syntrix.png)
 
 ### Dynamic Notch (Compact & Expanded)
-| Compact Notch (Top Center) | Expanded Hardware Dashboard |
+| Compact Notch (Right Edge) | Expanded Hardware Dashboard |
 | :---: | :---: |
 | ![Dynamic Notch Compact](assets/screenshots/notch-compact.png) | ![Dynamic Notch Expanded](assets/screenshots/notch-expanded.png) |
 

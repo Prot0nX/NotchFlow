@@ -14,7 +14,7 @@
 ![نمای تحلیل و آمار NotchFlow (فارسی روشن)](assets/screenshots/studio-fa-light-syntrix.png)
 
 ### ناچ پویا (`Dynamic Notch`) — حالت فشرده و بازشده
-| ناچ فشرده (بالا مرکز) | داشبورد بازشده سخت‌افزار |
+| ناچ فشرده (لبه راست) | داشبورد بازشده سخت‌افزار |
 | :---: | :---: |
 | ![ناچ فشرده](assets/screenshots/notch-compact.png) | ![داشبورد بازشده ناچ](assets/screenshots/notch-expanded.png) |
 
