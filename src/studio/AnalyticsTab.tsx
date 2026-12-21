@@ -1,22 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type DragEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
   Activity,
   AlertTriangle,
+  Check,
+  Eye,
   Gauge,
+  LayoutGrid,
   RefreshCw,
+  RotateCcw,
   Thermometer,
   Trash2,
   Wifi,
   Zap,
 } from 'lucide-react';
-import type {
-  AlertEvent,
-  AnalyticsPayload,
-  AppSettings,
-  HardwareSnapshot,
-  HistoryPoint,
-  HistoryRange,
+import {
+  DEFAULT_ANALYTICS_LAYOUT,
+  type AlertEvent,
+  type AnalyticsDashboardLayout,
+  type AnalyticsPayload,
+  type AnalyticsWidgetPref,
+  type AppSettings,
+  type HardwareSnapshot,
+  type HistoryPoint,
+  type HistoryRange,
 } from '../types';
 import {
   formatNetworkSpeed,
@@ -41,7 +48,18 @@ import {
   HardwareTopologyCanvas,
   type TopologyNodeId,
 } from '../components/ui/HardwareTopologyCanvas';
-import { MetricChartCard } from '../analytics/MetricChartCard';
+import {
+  MetricChartCard,
+  type ChartStatsSummary,
+} from '../analytics/MetricChartCard';
+import { DraggableWidgetShell } from '../components/analytics/DraggableWidgetShell';
+import {
+  CompleteSensorMatrixWidget,
+  CpuCoresWidget,
+  DrivesNetworkDetailWidget,
+  HardwareSpecsWidget,
+  StorageMemoryWidget,
+} from '../components/analytics/AnalyticsRichWidgets';
 
 export type AnalyticsView = 'overview' | 'charts' | 'sensors';
 type ChartFocusMode = 'all' | 'cpu' | 'ram' | 'gpu' | 'temp' | 'net';
@@ -53,6 +71,23 @@ const RANGE_ORDER: HistoryRange[] = [
   'one_hour',
   'twenty_four_hours',
 ];
+
+const OVERVIEW_SPANS: Record<string, string> = {
+  capacity: 'lg:col-span-4',
+  topology: 'lg:col-span-5',
+  live_sensors: 'lg:col-span-3',
+  telemetry_chart: 'lg:col-span-7',
+  status_alerts: 'lg:col-span-5',
+  cpu_cores: 'lg:col-span-6',
+  storage_memory: 'lg:col-span-6',
+};
+
+const SENSORS_SPANS: Record<string, string> = {
+  hardware_specs: 'lg:col-span-12',
+  sensor_matrix: 'lg:col-span-7',
+  alerts_log: 'lg:col-span-5',
+  drives_network: 'lg:col-span-12',
+};
 
 function formatTimeLabel(ts: number, range: HistoryRange): string {
   const d = new Date(ts);
@@ -76,11 +111,71 @@ function toNetUnit(bps: number | null, unit: AppSettings['network_unit']): numbe
   return bps / 1024 ** 2;
 }
 
+function normalizeList(
+  saved: AnalyticsWidgetPref[] | undefined,
+  defaults: AnalyticsWidgetPref[],
+): AnalyticsWidgetPref[] {
+  const allowed = new Set(defaults.map((d) => d.id));
+  const result: AnalyticsWidgetPref[] = [];
+  const seen = new Set<string>();
+  if (saved) {
+    for (const item of saved) {
+      if (allowed.has(item.id) && !seen.has(item.id)) {
+        result.push({ id: item.id, visible: item.visible !== false });
+        seen.add(item.id);
+      }
+    }
+  }
+  for (const d of defaults) {
+    if (!seen.has(d.id)) {
+      result.push({ ...d });
+    }
+  }
+  return result;
+}
+
+function normalizeLayout(raw?: AnalyticsDashboardLayout): AnalyticsDashboardLayout {
+  return {
+    overview: normalizeList(raw?.overview, DEFAULT_ANALYTICS_LAYOUT.overview),
+    charts: normalizeList(raw?.charts, DEFAULT_ANALYTICS_LAYOUT.charts),
+    sensors: normalizeList(raw?.sensors, DEFAULT_ANALYTICS_LAYOUT.sensors),
+  };
+}
+
+function computeStats(
+  rows: Record<string, string | number | null>[],
+  keys: string[],
+  unit: string,
+  labels: { min: string; avg: string; max: string },
+): ChartStatsSummary | undefined {
+  const nums: number[] = [];
+  for (const r of rows) {
+    for (const k of keys) {
+      const v = r[k];
+      if (typeof v === 'number' && Number.isFinite(v)) nums.push(v);
+    }
+  }
+  if (nums.length === 0) return undefined;
+  const min = Math.min(...nums);
+  const max = Math.max(...nums);
+  const avg = nums.reduce((acc, v) => acc + v, 0) / nums.length;
+  const digits = unit === '%' ? 0 : 1;
+  return {
+    minLabel: labels.min,
+    avgLabel: labels.avg,
+    maxLabel: labels.max,
+    min: `${min.toFixed(digits)}${unit === '%' ? '%' : ` ${unit}`}`,
+    avg: `${avg.toFixed(digits)}${unit === '%' ? '%' : ` ${unit}`}`,
+    max: `${max.toFixed(digits)}${unit === '%' ? '%' : ` ${unit}`}`,
+  };
+}
+
 interface AnalyticsTabProps {
   settings: AppSettings;
   snapshot: HardwareSnapshot | null;
   recentAlerts: AlertEvent[];
   initialPayload?: AnalyticsPayload | null;
+  onUpdateSettings?: (next: AppSettings) => void;
 }
 
 export function AnalyticsTab({
@@ -88,6 +183,7 @@ export function AnalyticsTab({
   snapshot,
   recentAlerts,
   initialPayload = null,
+  onUpdateSettings,
 }: AnalyticsTabProps) {
   const { t } = useI18n();
   const [view, setView] = useState<AnalyticsView>('overview');
@@ -97,6 +193,28 @@ export function AnalyticsTab({
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [focusedNode, setFocusedNode] = useState<TopologyNodeId>('all');
   const [chartFocus, setChartFocus] = useState<ChartFocusMode>('all');
+  const [editing, setEditing] = useState(false);
+  const [expandedChartId, setExpandedChartId] = useState<string | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [localLayout, setLocalLayout] = useState<AnalyticsDashboardLayout>(() =>
+    normalizeLayout(settings.analytics_layout),
+  );
+
+  // Sync local layout whenever persisted settings update from SQLite/events.
+  useEffect(() => {
+    setLocalLayout(normalizeLayout(settings.analytics_layout));
+  }, [settings.analytics_layout]);
+
+  const commitLayout = useCallback(
+    (next: AnalyticsDashboardLayout) => {
+      setLocalLayout(next);
+      if (onUpdateSettings) {
+        onUpdateSettings({ ...settings, analytics_layout: next });
+      }
+    },
+    [onUpdateSettings, settings],
+  );
 
   const loadRange = useCallback(async (target: HistoryRange) => {
     if (!isTauriRuntime()) return;
@@ -115,7 +233,7 @@ export function AnalyticsTab({
     void loadRange(range);
   }, [range, loadRange]);
 
-  // Append fresh live history point for 1m/5m windows when parent snapshot updates
+  // Append fresh live history point for 1m/5m windows when parent snapshot updates.
   useEffect(() => {
     const last = snapshot?.recent_history?.[snapshot.recent_history.length - 1];
     if (!last) return;
@@ -173,6 +291,83 @@ export function AnalyticsTab({
     else setChartFocus('all');
   }, []);
 
+  // ===== Drag & Drop + Visibility Controls =====
+  const reorderInView = useCallback(
+    (targetView: AnalyticsView, fromId: string, toId: string) => {
+      if (fromId === toId) return;
+      const list = [...localLayout[targetView]];
+      const fromIdx = list.findIndex((x) => x.id === fromId);
+      const toIdx = list.findIndex((x) => x.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return;
+      const [moved] = list.splice(fromIdx, 1);
+      list.splice(toIdx, 0, moved);
+      commitLayout({ ...localLayout, [targetView]: list });
+    },
+    [localLayout, commitLayout],
+  );
+
+  const moveVisibleStep = useCallback(
+    (targetView: AnalyticsView, id: string, delta: -1 | 1) => {
+      const visibleIds = localLayout[targetView].filter((w) => w.visible).map((w) => w.id);
+      const pos = visibleIds.indexOf(id);
+      const targetPos = pos + delta;
+      if (pos < 0 || targetPos < 0 || targetPos >= visibleIds.length) return;
+      reorderInView(targetView, id, visibleIds[targetPos]);
+    },
+    [localLayout, reorderInView],
+  );
+
+  const setWidgetVisible = useCallback(
+    (targetView: AnalyticsView, id: string, visible: boolean) => {
+      const list = localLayout[targetView].map((w) => (w.id === id ? { ...w, visible } : w));
+      commitLayout({ ...localLayout, [targetView]: list });
+      if (!visible && expandedChartId === id) setExpandedChartId(null);
+    },
+    [localLayout, commitLayout, expandedChartId],
+  );
+
+  const resetCurrentViewLayout = useCallback(() => {
+    commitLayout({
+      ...localLayout,
+      [view]: DEFAULT_ANALYTICS_LAYOUT[view].map((w) => ({ ...w })),
+    });
+  }, [localLayout, view, commitLayout]);
+
+  const handleDragStart = useCallback((id: string, e: DragEvent<HTMLDivElement>) => {
+    setDraggedId(id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', id);
+  }, []);
+
+  const handleDragOver = useCallback((id: string, e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverId((prev) => (prev === id ? prev : id));
+  }, []);
+
+  const handleDragLeave = useCallback((id: string) => {
+    setDragOverId((prev) => (prev === id ? null : prev));
+  }, []);
+
+  const handleDrop = useCallback(
+    (targetId: string, e: DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const sourceId = draggedId || e.dataTransfer.getData('text/plain');
+      if (sourceId && sourceId !== targetId) {
+        reorderInView(view, sourceId, targetId);
+      }
+      setDraggedId(null);
+      setDragOverId(null);
+    },
+    [draggedId, reorderInView, view],
+  );
+
+  const handleDragEnd = useCallback(() => {
+    setDraggedId(null);
+    setDragOverId(null);
+  }, []);
+
+  // ===== Telemetry Data Prep =====
   const points = useMemo(() => payload?.points ?? [], [payload]);
   const summary = payload?.summary;
 
@@ -195,6 +390,7 @@ export function AnalyticsTab({
   const recording = payload?.history_enabled ?? settings.history_enabled;
   const tempUnitLabel = settings.temp_unit === 'fahrenheit' ? '°F' : '°C';
   const netUnitLabel = settings.network_unit === 'bits_per_sec' ? 'Mbps' : 'MB/s';
+  const statLabels = { min: t.analytics.min, avg: t.analytics.avg, max: t.analytics.peak };
 
   const liveCpu = snapshot?.cpu.total_usage.value ?? summary?.avg_cpu_pct ?? null;
   const liveRam = snapshot?.ram.utilization.value ?? summary?.avg_ram_pct ?? null;
@@ -332,7 +528,6 @@ export function AnalyticsTab({
     },
   ];
 
-  // Dynamic chart config for overview telemetry card
   const focusChartConfig = (() => {
     switch (chartFocus) {
       case 'cpu':
@@ -405,6 +600,376 @@ export function AnalyticsTab({
     { id: 'net', label: t.network },
   ];
 
+  // ===== Widget Title Dictionary =====
+  const widgetTitles: Record<string, string> = {
+    capacity: t.analytics.capacityTitle,
+    topology: t.analytics.topologyTitle,
+    live_sensors: t.analytics.liveSensorsTitle,
+    telemetry_chart: t.analytics.telemetryStatsTitle,
+    status_alerts: t.analytics.systemAlertsTitle,
+    cpu_cores: t.analytics.cpuCoresTitle,
+    storage_memory: t.analytics.storageMemoryTitle,
+    combined: t.analytics.telemetryStatsTitle,
+    cpu: t.analytics.cpuChart,
+    ram: t.analytics.ramChart,
+    gpu: t.analytics.gpuChart,
+    thermal: t.analytics.tempChart,
+    network: t.analytics.netChart,
+    hardware_specs: t.analytics.hardwareSpecsTitle,
+    sensor_matrix: t.analytics.sensorMatrixTitle,
+    drives_network: t.analytics.drivesNetworkTitle,
+    alerts_log: t.alerts.recentTitle,
+  };
+
+  // ===== Overview Widget Renderer =====
+  const renderOverviewWidget = (id: string) => {
+    switch (id) {
+      case 'capacity':
+        return (
+          <BentoCard
+            title={t.analytics.capacityTitle}
+            icon={<Gauge size={14} />}
+            className="h-full"
+            bodyClassName="flex min-h-0 flex-col justify-between gap-2.5"
+          >
+            <TickRadialGauge
+              value={overallLoad}
+              statusLabel={loadStatusLabel}
+              subLabel={t.workspace.systemHealth}
+              size={146}
+            />
+
+            <section className="grid grid-cols-2 gap-2" data-testid="analytics-summary">
+              <KpiTile
+                label={t.cpu}
+                value={formatPercent(summary?.avg_cpu_pct, 1)}
+                subValue={`${t.analytics.peak}: ${formatPercent(summary?.max_cpu_pct, 1)}`}
+                glow="amber"
+                accentColor={settings.sensor_colors.cpu}
+              />
+              <KpiTile
+                label={t.ram}
+                value={formatPercent(summary?.avg_ram_pct, 1)}
+                subValue={`${t.analytics.peak}: ${formatPercent(summary?.max_ram_pct, 1)}`}
+                glow="cyan"
+                accentColor={settings.sensor_colors.ram}
+              />
+              <KpiTile
+                label={t.gpu}
+                value={formatPercent(summary?.avg_gpu_pct, 1)}
+                subValue={`${t.analytics.peak}: ${formatPercent(summary?.max_gpu_pct, 1)}`}
+                glow="blue"
+                accentColor={settings.sensor_colors.gpu}
+              />
+              <KpiTile
+                label={`${t.network} (${t.analytics.peak})`}
+                value={`↓ ${formatNetworkSpeed(summary?.peak_net_down_bps, settings.network_unit)}`}
+                subValue={`↑ ${formatNetworkSpeed(summary?.peak_net_up_bps, settings.network_unit)}`}
+                glow="violet"
+                accentColor={settings.sensor_colors.network}
+              />
+            </section>
+
+            <div className="space-y-1.5">
+              <HatchedProgressBar
+                label={t.cpu}
+                valueText={formatPercent(liveCpu, 0)}
+                percent={liveCpu}
+                color={settings.sensor_colors.cpu}
+                onClick={() => handleSelectTopology(focusedNode === 'cpu' ? 'all' : 'cpu')}
+              />
+              <HatchedProgressBar
+                label={t.ram}
+                valueText={formatPercent(liveRam, 0)}
+                percent={liveRam}
+                color={settings.sensor_colors.ram}
+                onClick={() => handleSelectTopology(focusedNode === 'ram' ? 'all' : 'ram')}
+              />
+              <HatchedProgressBar
+                label={t.gpu}
+                valueText={formatPercent(liveGpu, 0)}
+                percent={liveGpu}
+                color={settings.sensor_colors.gpu}
+                onClick={() => handleSelectTopology(focusedNode === 'gpu' ? 'all' : 'gpu')}
+              />
+              <HatchedProgressBar
+                label={t.storage}
+                valueText={formatPercent(liveDisk, 0)}
+                percent={liveDisk}
+                color={settings.sensor_colors.disk}
+                onClick={() => handleSelectTopology(focusedNode === 'storage' ? 'all' : 'storage')}
+              />
+            </div>
+
+            {!hasThermalHistory && (
+              <p className="truncate rounded-xl border border-[var(--ws-border)] bg-[var(--ws-tile)] px-2.5 py-1.5 text-[10px] text-[var(--ws-text-muted)]">
+                {t.analytics.thermalHint}
+              </p>
+            )}
+          </BentoCard>
+        );
+      case 'topology':
+        return (
+          <HardwareTopologyCanvas
+            snapshot={snapshot}
+            selectedNode={focusedNode}
+            onSelectNode={handleSelectTopology}
+          />
+        );
+      case 'live_sensors':
+        return (
+          <BentoCard
+            title={t.analytics.liveSensorsTitle}
+            icon={<Activity size={14} />}
+            className="h-full"
+            bodyClassName="flex min-h-0 flex-col justify-center overflow-y-auto"
+          >
+            <SensorRulerTable
+              rows={sensorRows}
+              colSensor={t.analytics.sensorCol}
+              colCurrent={t.analytics.currentCol}
+              colPeak={t.analytics.peakCol}
+              selectedId={focusedNode === 'all' ? null : focusedNode}
+            />
+          </BentoCard>
+        );
+      case 'telemetry_chart':
+        return (
+          <MetricChartCard
+            title={focusChartConfig.title}
+            data={chartData}
+            series={focusChartConfig.series}
+            unit={focusChartConfig.unit}
+            domain={focusChartConfig.domain}
+            fillHeight
+            showScrubber
+            stats={computeStats(
+              chartData,
+              focusChartConfig.series.map((s) => s.key),
+              focusChartConfig.unit,
+              statLabels,
+            )}
+            emptyMessage={t.analytics.empty}
+            hintMessage={focusChartConfig.hint}
+            action={
+              <div className="flex flex-wrap items-center gap-0.5 rounded-full border border-[var(--ws-border)] bg-[var(--ws-control-bg)] p-0.5">
+                {chartFocusTabs.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setChartFocus(item.id)}
+                    className={`min-h-[24px] cursor-pointer rounded-full px-2 text-[10px] font-semibold ${
+                      chartFocus === item.id
+                        ? 'bg-[var(--ws-nav-active-bg)] text-[var(--ws-nav-active-fg)]'
+                        : 'text-[var(--ws-text-secondary)]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+        );
+      case 'status_alerts':
+        return (
+          <BentoCard
+            title={t.analytics.systemAlertsTitle}
+            icon={<AlertTriangle size={14} />}
+            className="h-full"
+            bodyClassName="min-h-0"
+          >
+            <div className="grid h-full grid-cols-3 gap-2">
+              {statusCards.map((card) => {
+                const Icon = card.icon;
+                return (
+                  <div
+                    key={card.id}
+                    className={`ws-tile flex flex-col justify-between gap-2 p-2.5 ${
+                      card.glow === 'blue'
+                        ? 'ws-glow-blue'
+                        : card.glow === 'amber'
+                          ? 'ws-glow-amber'
+                          : card.glow === 'rose'
+                            ? 'ws-glow-rose'
+                            : 'ws-glow-cyan'
+                    }`}
+                  >
+                    <div>
+                      <div className="mb-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--ws-border)] bg-[var(--ws-control-bg)] text-[var(--ws-text-primary)]">
+                        <Icon size={12} />
+                      </div>
+                      <div className="truncate text-[10.5px] font-semibold text-[var(--ws-text-primary)]">
+                        {card.title}
+                      </div>
+                      <div className="truncate text-[9.5px] text-[var(--ws-text-muted)]">
+                        {card.status}
+                      </div>
+                    </div>
+
+                    <div className="relative space-y-2 ps-2.5">
+                      <span
+                        className="absolute top-1.5 bottom-1.5 start-[2.5px] w-px bg-[var(--ws-border-strong)]"
+                        aria-hidden="true"
+                      />
+                      <div className="relative">
+                        <span
+                          className="absolute top-1.5 -start-2.5 h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: card.dotColor }}
+                          aria-hidden="true"
+                        />
+                        <div className="text-[9px] text-[var(--ws-text-muted)]">
+                          {t.analytics.startLabel}
+                        </div>
+                        <div className="telemetry-value text-[10.5px] font-semibold text-[var(--ws-text-primary)]">
+                          {card.startVal}
+                        </div>
+                      </div>
+                      <div className="relative">
+                        <span
+                          className="absolute top-1.5 -start-2.5 h-1.5 w-1.5 rounded-full bg-[var(--ws-text-muted)]"
+                          aria-hidden="true"
+                        />
+                        <div className="text-[9px] text-[var(--ws-text-muted)]">
+                          {t.analytics.nowLabel}
+                        </div>
+                        <div className="telemetry-value text-[10.5px] font-semibold text-[var(--ws-text-primary)]">
+                          {card.nowVal}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </BentoCard>
+        );
+      case 'cpu_cores':
+        return <CpuCoresWidget snapshot={snapshot} settings={settings} />;
+      case 'storage_memory':
+        return <StorageMemoryWidget snapshot={snapshot} settings={settings} />;
+      default:
+        return null;
+    }
+  };
+
+  // ===== Charts Config Map =====
+  const chartDefs: Record<
+    string,
+    {
+      title: string;
+      series: { key: string; label: string; color: string; dashed?: boolean }[];
+      unit: string;
+      domain?: [number | 'auto', number | 'auto'];
+      showScrubber?: boolean;
+      hint?: string;
+    }
+  > = {
+    combined: {
+      title: t.analytics.telemetryStatsTitle,
+      series: [
+        { key: 'cpu', label: t.cpu, color: settings.sensor_colors.cpu },
+        { key: 'ram', label: t.ram, color: settings.sensor_colors.ram, dashed: true },
+        { key: 'gpu', label: t.gpu, color: settings.sensor_colors.gpu, dashed: true },
+      ],
+      unit: '%',
+      domain: [0, 100],
+      showScrubber: true,
+    },
+    cpu: {
+      title: t.analytics.cpuChart,
+      series: [{ key: 'cpu', label: t.cpu, color: settings.sensor_colors.cpu }],
+      unit: '%',
+      domain: [0, 100],
+    },
+    ram: {
+      title: t.analytics.ramChart,
+      series: [{ key: 'ram', label: t.ram, color: settings.sensor_colors.ram }],
+      unit: '%',
+      domain: [0, 100],
+    },
+    gpu: {
+      title: t.analytics.gpuChart,
+      series: [{ key: 'gpu', label: t.gpu, color: settings.sensor_colors.gpu }],
+      unit: '%',
+      domain: [0, 100],
+    },
+    thermal: {
+      title: t.analytics.tempChart,
+      series: [
+        { key: 'cpuTemp', label: t.analytics.cpuTemp, color: settings.sensor_colors.temperature },
+        { key: 'gpuTemp', label: t.analytics.gpuTemp, color: settings.sensor_colors.gpu },
+      ],
+      unit: tempUnitLabel,
+      hint: t.analytics.thermalHint,
+    },
+    network: {
+      title: t.analytics.netChart,
+      series: [
+        { key: 'netDown', label: t.analytics.download, color: settings.sensor_colors.network },
+        { key: 'netUp', label: t.analytics.upload, color: settings.sensor_colors.disk },
+      ],
+      unit: netUnitLabel,
+      showScrubber: true,
+    },
+  };
+
+  // ===== Sensors Widget Renderer =====
+  const renderSensorsWidget = (id: string) => {
+    switch (id) {
+      case 'hardware_specs':
+        return <HardwareSpecsWidget snapshot={snapshot} settings={settings} />;
+      case 'sensor_matrix':
+        return <CompleteSensorMatrixWidget snapshot={snapshot} settings={settings} />;
+      case 'drives_network':
+        return <DrivesNetworkDetailWidget snapshot={snapshot} settings={settings} />;
+      case 'alerts_log':
+        return (
+          <BentoCard
+            title={t.alerts.recentTitle}
+            icon={<AlertTriangle size={14} />}
+            className="h-full"
+            bodyClassName="min-h-0 overflow-y-auto"
+          >
+            {recentAlerts.length === 0 ? (
+              <p className="py-6 text-center text-xs text-[var(--ws-text-muted)]">
+                {t.alerts.noAlerts}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {recentAlerts.slice(0, 12).map((ev) => (
+                  <div
+                    key={ev.id}
+                    className={`ws-tile flex items-center justify-between gap-3 px-3 py-2 text-xs ${
+                      ev.severity === 'critical' ? 'ws-glow-rose' : 'ws-glow-amber'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-[var(--ws-text-primary)]">
+                        {ev.title}
+                      </div>
+                      <div className="telemetry-value truncate text-[11px] text-[var(--ws-text-secondary)]">
+                        {ev.message}
+                      </div>
+                    </div>
+                    <span className="telemetry-value shrink-0 text-[10px] text-[var(--ws-text-muted)]">
+                      {new Date(ev.triggered_at_ms).toLocaleTimeString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </BentoCard>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const activeList = localLayout[view];
+  const visibleItems = activeList.filter((w) => w.visible);
+  const hiddenItems = activeList.filter((w) => !w.visible);
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-3" data-testid="analytics-tab">
       {/* Compact single-row toolbar */}
@@ -453,7 +1018,10 @@ export function AnalyticsTab({
                 key={id}
                 type="button"
                 aria-pressed={view === id}
-                onClick={() => setView(id)}
+                onClick={() => {
+                  setView(id);
+                  setExpandedChartId(null);
+                }}
                 className={`min-h-[30px] cursor-pointer rounded-full px-2.5 text-[11px] font-semibold ${
                   view === id
                     ? 'bg-[var(--ws-nav-active-bg)] text-[var(--ws-nav-active-fg)]'
@@ -488,6 +1056,22 @@ export function AnalyticsTab({
               </button>
             ))}
           </div>
+
+          {/* Customize Layout toggle (Drag & Drop mode) */}
+          <button
+            type="button"
+            data-testid="analytics-customize-btn"
+            aria-pressed={editing}
+            onClick={() => setEditing((prev) => !prev)}
+            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold ${
+              editing
+                ? 'border-transparent bg-[var(--ws-accent)] text-[var(--ws-accent-fg)] shadow-[var(--ws-accent-glow)]'
+                : 'border-[var(--ws-border)] bg-[var(--ws-control-bg)] text-[var(--ws-text-primary)] hover:border-[var(--ws-border-strong)]'
+            }`}
+          >
+            {editing ? <Check size={12} /> : <LayoutGrid size={12} />}
+            <span>{editing ? t.analytics.doneEditing : t.analytics.customizeLayout}</span>
+          </button>
 
           {/* Refresh & two-step clear */}
           <button
@@ -529,352 +1113,166 @@ export function AnalyticsTab({
         </div>
       </div>
 
-      {/* Zero-scroll Overview Bento Grid */}
-      {view === 'overview' && (
-        <div className="grid min-h-0 flex-1 gap-3.5 lg:grid-cols-12">
-          {/* Left hero column */}
-          <BentoCard
-            title={t.analytics.capacityTitle}
-            icon={<Gauge size={14} />}
-            className="lg:col-span-4"
-            bodyClassName="flex min-h-0 flex-col justify-between gap-2.5"
-          >
-            <TickRadialGauge
-              value={overallLoad}
-              statusLabel={loadStatusLabel}
-              subLabel={t.workspace.systemHealth}
-              size={162}
-            />
-
-            <section className="grid grid-cols-2 gap-2" data-testid="analytics-summary">
-              <KpiTile
-                label={t.cpu}
-                value={formatPercent(summary?.avg_cpu_pct, 1)}
-                subValue={`${t.analytics.peak}: ${formatPercent(summary?.max_cpu_pct, 1)}`}
-                glow="amber"
-                accentColor={settings.sensor_colors.cpu}
-              />
-              <KpiTile
-                label={t.ram}
-                value={formatPercent(summary?.avg_ram_pct, 1)}
-                subValue={`${t.analytics.peak}: ${formatPercent(summary?.max_ram_pct, 1)}`}
-                glow="cyan"
-                accentColor={settings.sensor_colors.ram}
-              />
-              <KpiTile
-                label={t.gpu}
-                value={formatPercent(summary?.avg_gpu_pct, 1)}
-                subValue={`${t.analytics.peak}: ${formatPercent(summary?.max_gpu_pct, 1)}`}
-                glow="blue"
-                accentColor={settings.sensor_colors.gpu}
-              />
-              <KpiTile
-                label={`${t.network} (${t.analytics.peak})`}
-                value={`↓ ${formatNetworkSpeed(summary?.peak_net_down_bps, settings.network_unit)}`}
-                subValue={`↑ ${formatNetworkSpeed(summary?.peak_net_up_bps, settings.network_unit)}`}
-                glow="violet"
-                accentColor={settings.sensor_colors.network}
-              />
-            </section>
-
-            <div className="space-y-2">
-              <HatchedProgressBar
-                label={t.cpu}
-                valueText={formatPercent(liveCpu, 0)}
-                percent={liveCpu}
-                color={settings.sensor_colors.cpu}
-                onClick={() => handleSelectTopology(focusedNode === 'cpu' ? 'all' : 'cpu')}
-              />
-              <HatchedProgressBar
-                label={t.ram}
-                valueText={formatPercent(liveRam, 0)}
-                percent={liveRam}
-                color={settings.sensor_colors.ram}
-                onClick={() => handleSelectTopology(focusedNode === 'ram' ? 'all' : 'ram')}
-              />
-              <HatchedProgressBar
-                label={t.gpu}
-                valueText={formatPercent(liveGpu, 0)}
-                percent={liveGpu}
-                color={settings.sensor_colors.gpu}
-                onClick={() => handleSelectTopology(focusedNode === 'gpu' ? 'all' : 'gpu')}
-              />
-              <HatchedProgressBar
-                label={t.storage}
-                valueText={formatPercent(liveDisk, 0)}
-                percent={liveDisk}
-                color={settings.sensor_colors.disk}
-                onClick={() => handleSelectTopology(focusedNode === 'storage' ? 'all' : 'storage')}
-              />
-            </div>
-
-            {!hasThermalHistory && (
-              <p className="truncate rounded-xl border border-[var(--ws-border)] bg-[var(--ws-tile)] px-2.5 py-1.5 text-[10px] text-[var(--ws-text-muted)]">
-                {t.analytics.thermalHint}
-              </p>
-            )}
-          </BentoCard>
-
-          {/* Right 8-col two-row viewport grid */}
-          <div className="grid min-h-0 gap-3.5 lg:col-span-8 lg:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]">
-            {/* Top row: Topology + Sensor ruler table */}
-            <div className="grid min-h-0 gap-3.5 xl:grid-cols-12">
-              <div className="min-h-0 xl:col-span-7">
-                <HardwareTopologyCanvas
-                  snapshot={snapshot}
-                  selectedNode={focusedNode}
-                  onSelectNode={handleSelectTopology}
-                />
-              </div>
-              <BentoCard
-                title={t.analytics.liveSensorsTitle}
-                icon={<Activity size={14} />}
-                className="min-h-0 xl:col-span-5"
-                bodyClassName="flex min-h-0 flex-col justify-center overflow-y-auto"
-              >
-                <SensorRulerTable
-                  rows={sensorRows}
-                  colSensor={t.analytics.sensorCol}
-                  colCurrent={t.analytics.currentCol}
-                  colPeak={t.analytics.peakCol}
-                  selectedId={focusedNode === 'all' ? null : focusedNode}
-                />
-              </BentoCard>
-            </div>
-
-            {/* Bottom row: Interactive chart + 3-col Alert/Status cards */}
-            <div className="grid min-h-0 gap-3.5 xl:grid-cols-12">
-              <div className="min-h-0 xl:col-span-7">
-                <MetricChartCard
-                  title={focusChartConfig.title}
-                  data={chartData}
-                  series={focusChartConfig.series}
-                  unit={focusChartConfig.unit}
-                  domain={focusChartConfig.domain}
-                  fillHeight
-                  showScrubber
-                  emptyMessage={t.analytics.empty}
-                  hintMessage={focusChartConfig.hint}
-                  action={
-                    <div className="flex flex-wrap items-center gap-0.5 rounded-full border border-[var(--ws-border)] bg-[var(--ws-control-bg)] p-0.5">
-                      {chartFocusTabs.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setChartFocus(item.id)}
-                          className={`min-h-[24px] cursor-pointer rounded-full px-2 text-[10px] font-semibold ${
-                            chartFocus === item.id
-                              ? 'bg-[var(--ws-nav-active-bg)] text-[var(--ws-nav-active-fg)]'
-                              : 'text-[var(--ws-text-secondary)]'
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                  }
-                />
-              </div>
-
-              <BentoCard
-                title={t.analytics.systemAlertsTitle}
-                icon={<AlertTriangle size={14} />}
-                className="min-h-0 xl:col-span-5"
-                bodyClassName="min-h-0"
-              >
-                <div className="grid h-full grid-cols-3 gap-2">
-                  {statusCards.map((card) => {
-                    const Icon = card.icon;
-                    return (
-                      <div
-                        key={card.id}
-                        className={`ws-tile flex flex-col justify-between gap-2 p-2.5 ${
-                          card.glow === 'blue'
-                            ? 'ws-glow-blue'
-                            : card.glow === 'amber'
-                              ? 'ws-glow-amber'
-                              : card.glow === 'rose'
-                                ? 'ws-glow-rose'
-                                : 'ws-glow-cyan'
-                        }`}
-                      >
-                        <div>
-                          <div className="mb-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--ws-border)] bg-[var(--ws-control-bg)] text-[var(--ws-text-primary)]">
-                            <Icon size={12} />
-                          </div>
-                          <div className="truncate text-[10.5px] font-semibold text-[var(--ws-text-primary)]">
-                            {card.title}
-                          </div>
-                          <div className="truncate text-[9.5px] text-[var(--ws-text-muted)]">
-                            {card.status}
-                          </div>
-                        </div>
-
-                        <div className="relative space-y-2 ps-2.5">
-                          <span
-                            className="absolute top-1.5 bottom-1.5 start-[2.5px] w-px bg-[var(--ws-border-strong)]"
-                            aria-hidden="true"
-                          />
-                          <div className="relative">
-                            <span
-                              className="absolute top-1.5 -start-2.5 h-1.5 w-1.5 rounded-full"
-                              style={{ backgroundColor: card.dotColor }}
-                              aria-hidden="true"
-                            />
-                            <div className="text-[9px] text-[var(--ws-text-muted)]">
-                              {t.analytics.startLabel}
-                            </div>
-                            <div className="telemetry-value text-[10.5px] font-semibold text-[var(--ws-text-primary)]">
-                              {card.startVal}
-                            </div>
-                          </div>
-                          <div className="relative">
-                            <span
-                              className="absolute top-1.5 -start-2.5 h-1.5 w-1.5 rounded-full bg-[var(--ws-text-muted)]"
-                              aria-hidden="true"
-                            />
-                            <div className="text-[9px] text-[var(--ws-text-muted)]">
-                              {t.analytics.nowLabel}
-                            </div>
-                            <div className="telemetry-value text-[10.5px] font-semibold text-[var(--ws-text-primary)]">
-                              {card.nowVal}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </BentoCard>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Zero-scroll 3x2 Charts Matrix */}
-      {view === 'charts' && (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-3 lg:grid-rows-2">
-          <MetricChartCard
-            title={t.analytics.telemetryStatsTitle}
-            data={chartData}
-            series={[
-              { key: 'cpu', label: t.cpu, color: settings.sensor_colors.cpu },
-              { key: 'ram', label: t.ram, color: settings.sensor_colors.ram, dashed: true },
-              { key: 'gpu', label: t.gpu, color: settings.sensor_colors.gpu, dashed: true },
-            ]}
-            unit="%"
-            domain={[0, 100]}
-            fillHeight
-            showScrubber
-            emptyMessage={t.analytics.empty}
-          />
-          <MetricChartCard
-            title={t.analytics.cpuChart}
-            data={chartData}
-            series={[{ key: 'cpu', label: t.cpu, color: settings.sensor_colors.cpu }]}
-            unit="%"
-            domain={[0, 100]}
-            fillHeight
-            emptyMessage={t.analytics.empty}
-          />
-          <MetricChartCard
-            title={t.analytics.ramChart}
-            data={chartData}
-            series={[{ key: 'ram', label: t.ram, color: settings.sensor_colors.ram }]}
-            unit="%"
-            domain={[0, 100]}
-            fillHeight
-            emptyMessage={t.analytics.empty}
-          />
-          <MetricChartCard
-            title={t.analytics.gpuChart}
-            data={chartData}
-            series={[{ key: 'gpu', label: t.gpu, color: settings.sensor_colors.gpu }]}
-            unit="%"
-            domain={[0, 100]}
-            fillHeight
-            emptyMessage={t.analytics.empty}
-          />
-          <MetricChartCard
-            title={t.analytics.tempChart}
-            data={chartData}
-            series={[
-              { key: 'cpuTemp', label: t.analytics.cpuTemp, color: settings.sensor_colors.temperature },
-              { key: 'gpuTemp', label: t.analytics.gpuTemp, color: settings.sensor_colors.gpu },
-            ]}
-            unit={tempUnitLabel}
-            fillHeight
-            emptyMessage={t.analytics.empty}
-            hintMessage={t.analytics.thermalHint}
-          />
-          <MetricChartCard
-            title={t.analytics.netChart}
-            data={chartData}
-            series={[
-              { key: 'netDown', label: t.analytics.download, color: settings.sensor_colors.network },
-              { key: 'netUp', label: t.analytics.upload, color: settings.sensor_colors.disk },
-            ]}
-            unit={netUnitLabel}
-            fillHeight
-            showScrubber
-            emptyMessage={t.analytics.empty}
-          />
-        </div>
-      )}
-
-      {/* Zero-scroll Sensors + Alerts View */}
-      {view === 'sensors' && (
-        <div className="grid min-h-0 flex-1 gap-3.5 lg:grid-cols-12">
-          <BentoCard
-            title={t.analytics.liveSensorsTitle}
-            icon={<Activity size={14} />}
-            className="lg:col-span-7"
-            bodyClassName="min-h-0 overflow-y-auto"
-          >
-            <SensorRulerTable
-              rows={sensorRows}
-              colSensor={t.analytics.sensorCol}
-              colCurrent={t.analytics.currentCol}
-              colPeak={t.analytics.peakCol}
-              selectedId={focusedNode === 'all' ? null : focusedNode}
-            />
-          </BentoCard>
-
-          <BentoCard
-            title={t.alerts.recentTitle}
-            icon={<AlertTriangle size={14} />}
-            className="lg:col-span-5"
-            bodyClassName="min-h-0 overflow-y-auto"
-          >
-            {recentAlerts.length === 0 ? (
-              <p className="py-6 text-center text-xs text-[var(--ws-text-muted)]">
-                {t.alerts.noAlerts}
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {recentAlerts.slice(0, 10).map((ev) => (
-                  <div
-                    key={ev.id}
-                    className={`ws-tile flex items-center justify-between gap-3 px-3 py-2 text-xs ${
-                      ev.severity === 'critical' ? 'ws-glow-rose' : 'ws-glow-amber'
-                    }`}
+      {/* Slim Edit Mode Bar with Reset & Restore Hidden Widgets */}
+      {editing && (
+        <div
+          data-testid="analytics-edit-bar"
+          className="ws-card flex shrink-0 flex-wrap items-center justify-between gap-2 border-[var(--ws-border-strong)] px-3.5 py-2 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[var(--ws-accent-bright)]">
+              {t.analytics.dragToReorder}
+            </span>
+            {hiddenItems.length > 0 && (
+              <>
+                <span className="text-[var(--ws-border-strong)]">|</span>
+                <span className="text-[11px] text-[var(--ws-text-muted)]">
+                  {t.analytics.hiddenWidgets}:
+                </span>
+                {hiddenItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`restore-widget-${item.id}`}
+                    onClick={() => setWidgetVisible(view, item.id, true)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--ws-border-strong)] bg-[var(--ws-accent-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--ws-accent-bright)] hover:bg-[var(--ws-accent)] hover:text-[var(--ws-accent-fg)]"
                   >
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-[var(--ws-text-primary)]">
-                        {ev.title}
-                      </div>
-                      <div className="telemetry-value truncate text-[11px] text-[var(--ws-text-secondary)]">
-                        {ev.message}
-                      </div>
-                    </div>
-                    <span className="telemetry-value shrink-0 text-[10px] text-[var(--ws-text-muted)]">
-                      {new Date(ev.triggered_at_ms).toLocaleTimeString()}
-                    </span>
-                  </div>
+                    <Eye size={11} />
+                    <span>{widgetTitles[item.id] ?? item.id}</span>
+                  </button>
                 ))}
-              </div>
+              </>
             )}
-          </BentoCard>
+          </div>
+          <button
+            type="button"
+            data-testid="analytics-reset-layout-btn"
+            onClick={resetCurrentViewLayout}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ws-border)] bg-[var(--ws-control-bg)] px-3 py-1 text-[11px] font-semibold text-[var(--ws-text-primary)] hover:border-[var(--ws-border-strong)]"
+          >
+            <RotateCcw size={12} />
+            <span>{t.analytics.resetLayout}</span>
+          </button>
+        </div>
+      )}
+
+      {/* OVERVIEW VIEW (Customizable Rich Bento Grid) */}
+      {view === 'overview' && (
+        <div className="grid min-h-0 flex-1 auto-rows-[minmax(275px,auto)] gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
+          {visibleItems.map((item, idx) => (
+            <DraggableWidgetShell
+              key={item.id}
+              id={item.id}
+              title={widgetTitles[item.id] ?? item.id}
+              editing={editing}
+              colSpanClass={OVERVIEW_SPANS[item.id] ?? 'lg:col-span-6'}
+              isDragging={draggedId === item.id}
+              isDragOver={dragOverId === item.id}
+              canMoveEarlier={idx > 0}
+              canMoveLater={idx < visibleItems.length - 1}
+              onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onDragEnd={handleDragEnd}
+              onMoveEarlier={(wid) => moveVisibleStep('overview', wid, -1)}
+              onMoveLater={(wid) => moveVisibleStep('overview', wid, 1)}
+              onHide={(wid) => setWidgetVisible('overview', wid, false)}
+            >
+              {renderOverviewWidget(item.id)}
+            </DraggableWidgetShell>
+          ))}
+        </div>
+      )}
+
+      {/* CHARTS VIEW (3x2 Matrix + Min/Avg/Max + Expand Focus + Drag & Drop) */}
+      {view === 'charts' && (
+        <div
+          className={`grid min-h-0 flex-1 gap-3 ${
+            expandedChartId
+              ? 'grid-cols-1'
+              : 'grid-cols-1 overflow-y-auto pe-1 lg:grid-cols-3 lg:auto-rows-[minmax(220px,1fr)]'
+          }`}
+        >
+          {(expandedChartId ? visibleItems.filter((w) => w.id === expandedChartId) : visibleItems).map(
+            (item, idx, arr) => {
+              const def = chartDefs[item.id];
+              if (!def) return null;
+              const isExpanded = expandedChartId === item.id;
+              return (
+                <DraggableWidgetShell
+                  key={item.id}
+                  id={item.id}
+                  title={def.title}
+                  editing={editing && !isExpanded}
+                  colSpanClass={isExpanded ? 'col-span-1 h-full' : ''}
+                  isDragging={draggedId === item.id}
+                  isDragOver={dragOverId === item.id}
+                  canMoveEarlier={idx > 0}
+                  canMoveLater={idx < arr.length - 1}
+                  onDragStart={handleDragStart}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  onDragEnd={handleDragEnd}
+                  onMoveEarlier={(wid) => moveVisibleStep('charts', wid, -1)}
+                  onMoveLater={(wid) => moveVisibleStep('charts', wid, 1)}
+                  onHide={(wid) => setWidgetVisible('charts', wid, false)}
+                >
+                  <MetricChartCard
+                    title={def.title}
+                    data={chartData}
+                    series={def.series}
+                    unit={def.unit}
+                    domain={def.domain}
+                    fillHeight
+                    showScrubber={def.showScrubber || isExpanded}
+                    stats={computeStats(
+                      chartData,
+                      def.series.map((s) => s.key),
+                      def.unit,
+                      statLabels,
+                    )}
+                    expanded={isExpanded}
+                    expandLabel={t.analytics.expandChart}
+                    collapseLabel={t.analytics.collapseChart}
+                    onToggleExpand={() => setExpandedChartId(isExpanded ? null : item.id)}
+                    emptyMessage={t.analytics.empty}
+                    hintMessage={def.hint}
+                  />
+                </DraggableWidgetShell>
+              );
+            },
+          )}
+        </div>
+      )}
+
+      {/* SENSORS VIEW (Specs + Searchable Matrix + Drives/NICs + Alerts Log) */}
+      {view === 'sensors' && (
+        <div className="grid min-h-0 flex-1 auto-rows-[minmax(140px,auto)] gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
+          {visibleItems.map((item, idx) => (
+            <DraggableWidgetShell
+              key={item.id}
+              id={item.id}
+              title={widgetTitles[item.id] ?? item.id}
+              editing={editing}
+              colSpanClass={SENSORS_SPANS[item.id] ?? 'lg:col-span-6'}
+              isDragging={draggedId === item.id}
+              isDragOver={dragOverId === item.id}
+              canMoveEarlier={idx > 0}
+              canMoveLater={idx < visibleItems.length - 1}
+              onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onDragEnd={handleDragEnd}
+              onMoveEarlier={(wid) => moveVisibleStep('sensors', wid, -1)}
+              onMoveLater={(wid) => moveVisibleStep('sensors', wid, 1)}
+              onHide={(wid) => setWidgetVisible('sensors', wid, false)}
+            >
+              {renderSensorsWidget(item.id)}
+            </DraggableWidgetShell>
+          ))}
         </div>
       )}
     </div>

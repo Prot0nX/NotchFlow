@@ -178,8 +178,49 @@ describe('Workspace Redesign Dual-Colorway Components', () => {
     expect(document.documentElement.dir).toBe('rtl');
     expect(screen.getByText('نمای کلی ظرفیت')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'سنسورها' }));
-    expect(screen.getByText('پایش زنده سنسورها')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('سنسورها'));
+    expect(screen.getByTestId('widget-sensor-matrix')).toBeInTheDocument();
+  });
+
+  it('supports Customize Layout mode (hide, restore, reorder, reset) and sensor filtering in Analytics', () => {
+    render(
+      <AnalyticsApp
+        initialSettings={DEFAULT_SETTINGS}
+        initialSnapshot={SNAPSHOT}
+      />,
+    );
+
+    // Rich Overview widgets rendered by default
+    expect(screen.getByTestId('widget-cpu-cores')).toBeInTheDocument();
+    expect(screen.getByTestId('widget-storage-memory')).toBeInTheDocument();
+
+    // Enter Customize Layout mode
+    fireEvent.click(screen.getByTestId('analytics-customize-btn'));
+    expect(screen.getByTestId('analytics-edit-bar')).toBeInTheDocument();
+
+    // Hide CPU Cores widget and verify restore chip appears
+    fireEvent.click(screen.getByRole('button', { name: /Hide widget: CPU Cores & Clocks/i }));
+    expect(screen.queryByTestId('widget-cpu-cores')).not.toBeInTheDocument();
+    expect(screen.getByTestId('restore-widget-cpu_cores')).toBeInTheDocument();
+
+    // Restore CPU Cores widget
+    fireEvent.click(screen.getByTestId('restore-widget-cpu_cores'));
+    expect(screen.getByTestId('widget-cpu-cores')).toBeInTheDocument();
+
+    // Move Topology widget later and Reset Layout
+    fireEvent.click(screen.getByRole('button', { name: /Move down: Hardware Topology/i }));
+    fireEvent.click(screen.getByTestId('analytics-reset-layout-btn'));
+
+    // Exit edit mode and test Sensors view search & category filter
+    fireEvent.click(screen.getByTestId('analytics-customize-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sensors' }));
+    expect(screen.getByTestId('widget-hardware-specs')).toBeInTheDocument();
+    expect(screen.getByTestId('widget-sensor-matrix')).toBeInTheDocument();
+    expect(screen.getByTestId('widget-drives-network')).toBeInTheDocument();
+
+    const search = screen.getByLabelText('Search sensors...');
+    fireEvent.change(search, { target: { value: 'nonexistent-sensor-xyz' } });
+    expect(screen.getByText('No sensors match your filter.')).toBeInTheDocument();
   });
 
   it('switches cleanly between Syntrix skin and Carbon Amber second skin (dark & light)', () => {

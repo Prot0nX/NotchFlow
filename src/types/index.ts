@@ -360,6 +360,43 @@ export interface NotchProfile {
   updated_at_ms: number;
 }
 
+export interface AnalyticsWidgetPref {
+  id: string;
+  visible: boolean;
+}
+
+export interface AnalyticsDashboardLayout {
+  overview: AnalyticsWidgetPref[];
+  charts: AnalyticsWidgetPref[];
+  sensors: AnalyticsWidgetPref[];
+}
+
+export const DEFAULT_ANALYTICS_LAYOUT: AnalyticsDashboardLayout = {
+  overview: [
+    { id: 'capacity', visible: true },
+    { id: 'topology', visible: true },
+    { id: 'live_sensors', visible: true },
+    { id: 'telemetry_chart', visible: true },
+    { id: 'status_alerts', visible: true },
+    { id: 'cpu_cores', visible: true },
+    { id: 'storage_memory', visible: true },
+  ],
+  charts: [
+    { id: 'combined', visible: true },
+    { id: 'cpu', visible: true },
+    { id: 'ram', visible: true },
+    { id: 'gpu', visible: true },
+    { id: 'thermal', visible: true },
+    { id: 'network', visible: true },
+  ],
+  sensors: [
+    { id: 'hardware_specs', visible: true },
+    { id: 'sensor_matrix', visible: true },
+    { id: 'drives_network', visible: true },
+    { id: 'alerts_log', visible: true },
+  ],
+};
+
 export interface AppSettings {
   theme: ThemeMode;
   studio_theme: ThemeMode;
@@ -397,6 +434,7 @@ export interface AppSettings {
   history_enabled: boolean;
   history_retention_hours: number;
   appearance: AppearanceStyle;
+  analytics_layout?: AnalyticsDashboardLayout;
   sensor_colors: SensorColors;
   compact_widgets: CompactWidgets;
   position_offsets: Record<string, EdgeOffset>;
@@ -476,6 +514,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     notch_width_override: null,
     notch_height_override: null,
   },
+  analytics_layout: DEFAULT_ANALYTICS_LAYOUT,
   sensor_colors: {
     cpu: '#38BDF8',
     ram: '#A78BFA',

@@ -232,6 +232,7 @@ function StudioContent({
             settings={settings}
             snapshot={snapshot}
             recentAlerts={recentAlerts}
+            onUpdateSettings={onSave}
           />
         )}
 

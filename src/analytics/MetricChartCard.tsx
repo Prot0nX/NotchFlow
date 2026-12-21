@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { Maximize2, Minimize2 } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -16,6 +17,15 @@ export interface ChartSeries {
   dashed?: boolean;
 }
 
+export interface ChartStatsSummary {
+  minLabel: string;
+  avgLabel: string;
+  maxLabel: string;
+  min: string;
+  avg: string;
+  max: string;
+}
+
 interface MetricChartCardProps {
   title: string;
   data: Record<string, string | number | null>[];
@@ -28,6 +38,11 @@ interface MetricChartCardProps {
   fillHeight?: boolean;
   highlighted?: boolean;
   showScrubber?: boolean;
+  stats?: ChartStatsSummary;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
+  expandLabel?: string;
+  collapseLabel?: string;
   action?: React.ReactNode;
 }
 
@@ -43,6 +58,11 @@ export function MetricChartCard({
   fillHeight = false,
   highlighted = false,
   showScrubber = false,
+  stats,
+  expanded = false,
+  onToggleExpand,
+  expandLabel = 'Expand',
+  collapseLabel = 'Back to Grid',
   action,
 }: MetricChartCardProps) {
   const uid = useId().replace(/:/g, '');
@@ -77,7 +97,35 @@ export function MetricChartCard({
             ))}
           </div>
         </div>
-        {action && <div className="shrink-0">{action}</div>}
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {stats && (
+            <div className="hidden items-center gap-1.5 rounded-full border border-[var(--ws-border)] bg-[var(--ws-tile)] px-2 py-0.5 text-[9.5px] sm:inline-flex">
+              <span className="text-[var(--ws-text-muted)]">
+                {stats.minLabel}: <strong className="telemetry-value text-[var(--ws-text-secondary)]">{stats.min}</strong>
+              </span>
+              <span className="text-[var(--ws-border-strong)]">|</span>
+              <span className="text-[var(--ws-text-muted)]">
+                {stats.avgLabel}: <strong className="telemetry-value text-[var(--ws-text-primary)]">{stats.avg}</strong>
+              </span>
+              <span className="text-[var(--ws-border-strong)]">|</span>
+              <span className="text-[var(--ws-text-muted)]">
+                {stats.maxLabel}: <strong className="telemetry-value text-[var(--ws-amber-text)]">{stats.max}</strong>
+              </span>
+            </div>
+          )}
+          {action}
+          {onToggleExpand && (
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              aria-label={expanded ? collapseLabel : expandLabel}
+              title={expanded ? collapseLabel : expandLabel}
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[var(--ws-border)] bg-[var(--ws-control-bg)] text-[var(--ws-text-secondary)] hover:border-[var(--ws-border-strong)] hover:text-[var(--ws-text-primary)]"
+            >
+              {expanded ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
+            </button>
+          )}
+        </div>
       </div>
 
       {!hasNumericPoint ? (

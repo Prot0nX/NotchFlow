@@ -194,6 +194,71 @@ impl Default for AppearanceStyle {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AnalyticsWidgetPref {
+    pub id: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AnalyticsDashboardLayout {
+    #[serde(default = "default_analytics_overview_widgets")]
+    pub overview: Vec<AnalyticsWidgetPref>,
+    #[serde(default = "default_analytics_chart_widgets")]
+    pub charts: Vec<AnalyticsWidgetPref>,
+    #[serde(default = "default_analytics_sensor_widgets")]
+    pub sensors: Vec<AnalyticsWidgetPref>,
+}
+
+fn default_analytics_overview_widgets() -> Vec<AnalyticsWidgetPref> {
+    [
+        "capacity",
+        "topology",
+        "live_sensors",
+        "telemetry_chart",
+        "status_alerts",
+        "cpu_cores",
+        "storage_memory",
+    ]
+    .into_iter()
+    .map(|id| AnalyticsWidgetPref {
+        id: id.into(),
+        visible: true,
+    })
+    .collect()
+}
+
+fn default_analytics_chart_widgets() -> Vec<AnalyticsWidgetPref> {
+    ["combined", "cpu", "ram", "gpu", "thermal", "network"]
+        .into_iter()
+        .map(|id| AnalyticsWidgetPref {
+            id: id.into(),
+            visible: true,
+        })
+        .collect()
+}
+
+fn default_analytics_sensor_widgets() -> Vec<AnalyticsWidgetPref> {
+    ["hardware_specs", "sensor_matrix", "drives_network", "alerts_log"]
+        .into_iter()
+        .map(|id| AnalyticsWidgetPref {
+            id: id.into(),
+            visible: true,
+        })
+        .collect()
+}
+
+impl Default for AnalyticsDashboardLayout {
+    fn default() -> Self {
+        Self {
+            overview: default_analytics_overview_widgets(),
+            charts: default_analytics_chart_widgets(),
+            sensors: default_analytics_sensor_widgets(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppSettings {
     pub theme: ThemeMode,
@@ -244,6 +309,8 @@ pub struct AppSettings {
     pub history_retention_hours: u32,
     #[serde(default)]
     pub appearance: AppearanceStyle,
+    #[serde(default)]
+    pub analytics_layout: AnalyticsDashboardLayout,
     pub sensor_colors: SensorColors,
     pub compact_widgets: CompactWidgets,
     pub position_offsets: BTreeMap<String, EdgeOffset>,
@@ -288,6 +355,7 @@ impl Default for AppSettings {
             history_enabled: true,
             history_retention_hours: default_history_retention_hours(),
             appearance: AppearanceStyle::default(),
+            analytics_layout: AnalyticsDashboardLayout::default(),
             sensor_colors: SensorColors::default(),
             compact_widgets: CompactWidgets::default(),
             position_offsets: BTreeMap::new(),
@@ -512,5 +580,29 @@ mod tests {
         s.history_retention_hours = 999;
         assert!(s.validate_and_clamp().is_ok());
         assert_eq!(s.history_retention_hours, 168);
+    }
+
+    #[test]
+    fn analytics_layout_defaults_and_round_trip() {
+        // Legacy v1 JSON without analytics_layout deserializes with all defaults visible.
+        let mut val = serde_json::to_value(AppSettings::default()).unwrap();
+        val.as_object_mut().unwrap().remove("analytics_layout");
+        let parsed: AppSettings = serde_json::from_value(val).expect("analytics_layout default");
+        assert_eq!(parsed.analytics_layout.overview.len(), 7);
+        assert_eq!(parsed.analytics_layout.charts.len(), 6);
+        assert_eq!(parsed.analytics_layout.sensors.len(), 4);
+        assert!(parsed.analytics_layout.overview.iter().all(|w| w.visible));
+        assert!(parsed.analytics_layout.charts.iter().all(|w| w.visible));
+        assert!(parsed.analytics_layout.sensors.iter().all(|w| w.visible));
+
+        // Custom reordered + hidden widget layout round-trips cleanly.
+        let mut custom = AppSettings::default();
+        custom.analytics_layout.overview.swap(0, 2);
+        custom.analytics_layout.charts[1].visible = false;
+        let json = serde_json::to_string(&custom).unwrap();
+        let restored: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.analytics_layout.overview[0].id, "live_sensors");
+        assert_eq!(restored.analytics_layout.overview[2].id, "capacity");
+        assert!(!restored.analytics_layout.charts[1].visible);
     }
 }

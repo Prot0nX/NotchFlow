@@ -34,6 +34,7 @@ function StandaloneAnalyticsShell({
   initialPayload,
   onToggleLanguage,
   onToggleTheme,
+  onUpdateSettings,
 }: {
   settings: AppSettings;
   snapshot: HardwareSnapshot | null;
@@ -41,6 +42,7 @@ function StandaloneAnalyticsShell({
   initialPayload: AnalyticsPayload | null;
   onToggleLanguage: (lang: 'en' | 'fa') => void;
   onToggleTheme: (next: 'dark' | 'light') => void;
+  onUpdateSettings: (next: AppSettings) => void;
 }) {
   const { t, dir } = useI18n();
   const effectiveTheme = resolveWorkspaceTheme(settings.studio_theme);
@@ -72,6 +74,7 @@ function StandaloneAnalyticsShell({
           snapshot={snapshot}
           recentAlerts={recentAlerts}
           initialPayload={initialPayload}
+          onUpdateSettings={onUpdateSettings}
         />
       </main>
     </div>
@@ -136,6 +139,7 @@ export function AnalyticsApp({
         initialPayload={initialPayload}
         onToggleLanguage={(lang) => void persist({ ...settings, language: lang })}
         onToggleTheme={(next) => void persist({ ...settings, studio_theme: next })}
+        onUpdateSettings={(next) => void persist(next)}
       />
     </I18nProvider>
   );
