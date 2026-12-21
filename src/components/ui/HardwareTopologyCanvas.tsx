@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   Activity,
   Cpu,
@@ -11,7 +11,7 @@ import {
 import type { HardwareSnapshot } from '../../types';
 import { formatPercent, formatPowerWatts } from '../../lib/format';
 import { useI18n } from '../../i18n';
-import { IsometricMotherboardSvg } from './IsometricMotherboardSvg';
+import { IsometricMotherboardSvg, type TopologyLiveTelemetry } from './IsometricMotherboardSvg';
 
 export type TopologyNodeId = 'all' | 'cpu' | 'ram' | 'gpu' | 'network' | 'storage' | 'power';
 
@@ -45,6 +45,20 @@ export const HardwareTopologyCanvas = memo(function HardwareTopologyCanvas({
   const diskVal = snapshot?.drives[0]?.usage_pct.value ?? null;
   const powerVal = snapshot?.cpu.power_watts.value ?? snapshot?.gpus[0]?.power_watts.value ?? null;
   const batVal = snapshot?.system.battery_pct.value ?? null;
+  const fanRpmVal = snapshot?.system.fan_speed_rpm.value ?? null;
+
+  const telemetry = useMemo<TopologyLiveTelemetry>(
+    () => ({
+      cpuPct: cpuVal ?? 0,
+      ramPct: ramVal ?? 0,
+      gpuPct: gpuVal ?? 0,
+      diskPct: snapshot?.drives[0]?.activity_pct.value ?? 0,
+      powerWatts: powerVal ?? 0,
+      fanRpm: fanRpmVal,
+      networkOnline: pingVal !== null,
+    }),
+    [cpuVal, ramVal, gpuVal, powerVal, fanRpmVal, pingVal, snapshot],
+  );
 
   const nodes: NodePin[] = [
     {
@@ -142,7 +156,11 @@ export const HardwareTopologyCanvas = memo(function HardwareTopologyCanvas({
 
       {/* Realistic 3D isometric motherboard & components SVG */}
       <div className="relative mt-1 min-h-0 flex-1 w-full" dir="ltr">
-        <IsometricMotherboardSvg selectedNode={selectedNode} onToggleNode={handleToggle} />
+        <IsometricMotherboardSvg
+          selectedNode={selectedNode}
+          onToggleNode={handleToggle}
+          telemetry={telemetry}
+        />
 
         {/* Interactive floating node pills */}
         {nodes.map((node) => {

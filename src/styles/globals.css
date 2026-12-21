@@ -429,6 +429,71 @@
   animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
 
+/* ===== 3D ISOMETRIC MOTHERBOARD LIVE HARDWARE ANIMATIONS ===== */
+@keyframes mb-fan-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mb-trace-flow {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mb-led-blink {
+  0%,
+  42%,
+  100% {
+    opacity: 1;
+  }
+  50%,
+  72% {
+    opacity: 0.22;
+  }
+}
+
+@keyframes mb-core-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.mb-fan-rotor {
+  transform-box: view-box;
+  transform-origin: 0px 0px;
+  animation: mb-fan-spin 1.1s linear infinite;
+}
+
+.mb-trace-pulse {
+  stroke-dasharray: 8 40;
+  animation: mb-trace-flow 2.1s linear infinite;
+}
+
+.mb-cable-pulse {
+  stroke-dasharray: 10 52;
+  animation: mb-trace-flow 1.5s linear infinite;
+}
+
+.mb-led-active {
+  animation: mb-led-blink 1.2s steps(2, end) infinite;
+}
+
+.mb-core-glow {
+  animation: mb-core-breathe 2.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .notch-shell,
   .notch-btn,
@@ -440,7 +505,12 @@
   .ws-cta-btn {
     transition-duration: 0.01ms !important;
   }
-  .skeleton-shimmer {
-    animation: none;
+  .skeleton-shimmer,
+  .mb-fan-rotor,
+  .mb-trace-pulse,
+  .mb-cable-pulse,
+  .mb-led-active,
+  .mb-core-glow {
+    animation: none !important;
   }
 }
