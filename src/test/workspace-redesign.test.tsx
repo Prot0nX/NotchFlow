@@ -207,16 +207,24 @@ describe('Workspace Redesign Dual-Colorway Components', () => {
     fireEvent.click(screen.getByTestId('restore-widget-cpu_cores'));
     expect(screen.getByTestId('widget-cpu-cores')).toBeInTheDocument();
 
-    // Move Topology widget later and Reset Layout
+    // Move Topology widget later, resize width/height (FamiliYar-style pills), and Reset Layout
     fireEvent.click(screen.getByRole('button', { name: /Move down: Hardware Topology/i }));
+    fireEvent.click(screen.getByTestId('resize-width-cpu_cores-full'));
+    expect(screen.getByTestId('resize-width-cpu_cores-full')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('analytics-widget-cpu_cores')).toHaveClass('lg:col-span-12');
+    fireEvent.click(screen.getByTestId('resize-height-cpu_cores-compact'));
+    expect(screen.getByTestId('resize-height-cpu_cores-compact')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByTestId('analytics-reset-layout-btn'));
 
-    // Exit edit mode and test Sensors view search & category filter
+    // Exit edit mode and test Sensors view search & zero-gap default order
     fireEvent.click(screen.getByTestId('analytics-customize-btn'));
     fireEvent.click(screen.getByRole('button', { name: 'Sensors' }));
     expect(screen.getByTestId('widget-hardware-specs')).toBeInTheDocument();
     expect(screen.getByTestId('widget-sensor-matrix')).toBeInTheDocument();
     expect(screen.getByTestId('widget-drives-network')).toBeInTheDocument();
+    // Verify sensor_matrix (8 cols) and alerts_log (4 cols) sit cleanly together on row 2
+    expect(screen.getByTestId('analytics-widget-sensor_matrix')).toHaveClass('lg:col-span-8');
+    expect(screen.getByTestId('analytics-widget-drives_network')).toHaveClass('lg:col-span-12');
 
     const search = screen.getByLabelText('Search sensors...');
     fireEvent.change(search, { target: { value: 'nonexistent-sensor-xyz' } });

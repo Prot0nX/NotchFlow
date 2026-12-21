@@ -194,11 +194,34 @@ impl Default for AppearanceStyle {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AnalyticsWidgetWidth {
+    Third,
+    #[default]
+    Half,
+    TwoThirds,
+    Full,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AnalyticsWidgetHeight {
+    Compact,
+    #[default]
+    Standard,
+    Tall,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AnalyticsWidgetPref {
     pub id: String,
     #[serde(default = "default_true")]
     pub visible: bool,
+    #[serde(default)]
+    pub width: Option<AnalyticsWidgetWidth>,
+    #[serde(default)]
+    pub height: Option<AnalyticsWidgetHeight>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -211,42 +234,41 @@ pub struct AnalyticsDashboardLayout {
     pub sensors: Vec<AnalyticsWidgetPref>,
 }
 
-fn default_analytics_overview_widgets() -> Vec<AnalyticsWidgetPref> {
-    [
-        "capacity",
-        "topology",
-        "live_sensors",
-        "telemetry_chart",
-        "status_alerts",
-        "cpu_cores",
-        "storage_memory",
-    ]
-    .into_iter()
-    .map(|id| AnalyticsWidgetPref {
+fn pref(id: &str, width: AnalyticsWidgetWidth, height: AnalyticsWidgetHeight) -> AnalyticsWidgetPref {
+    AnalyticsWidgetPref {
         id: id.into(),
         visible: true,
-    })
-    .collect()
+        width: Some(width),
+        height: Some(height),
+    }
+}
+
+fn default_analytics_overview_widgets() -> Vec<AnalyticsWidgetPref> {
+    vec![
+        pref("capacity", AnalyticsWidgetWidth::Third, AnalyticsWidgetHeight::Tall),
+        pref("topology", AnalyticsWidgetWidth::Third, AnalyticsWidgetHeight::Standard),
+        pref("live_sensors", AnalyticsWidgetWidth::Third, AnalyticsWidgetHeight::Standard),
+        pref("telemetry_chart", AnalyticsWidgetWidth::Third, AnalyticsWidgetHeight::Standard),
+        pref("status_alerts", AnalyticsWidgetWidth::Third, AnalyticsWidgetHeight::Standard),
+        pref("cpu_cores", AnalyticsWidgetWidth::Half, AnalyticsWidgetHeight::Standard),
+        pref("storage_memory", AnalyticsWidgetWidth::Half, AnalyticsWidgetHeight::Standard),
+    ]
 }
 
 fn default_analytics_chart_widgets() -> Vec<AnalyticsWidgetPref> {
     ["combined", "cpu", "ram", "gpu", "thermal", "network"]
         .into_iter()
-        .map(|id| AnalyticsWidgetPref {
-            id: id.into(),
-            visible: true,
-        })
+        .map(|id| pref(id, AnalyticsWidgetWidth::Third, AnalyticsWidgetHeight::Standard))
         .collect()
 }
 
 fn default_analytics_sensor_widgets() -> Vec<AnalyticsWidgetPref> {
-    ["hardware_specs", "sensor_matrix", "drives_network", "alerts_log"]
-        .into_iter()
-        .map(|id| AnalyticsWidgetPref {
-            id: id.into(),
-            visible: true,
-        })
-        .collect()
+    vec![
+        pref("hardware_specs", AnalyticsWidgetWidth::Full, AnalyticsWidgetHeight::Compact),
+        pref("sensor_matrix", AnalyticsWidgetWidth::TwoThirds, AnalyticsWidgetHeight::Standard),
+        pref("alerts_log", AnalyticsWidgetWidth::Third, AnalyticsWidgetHeight::Standard),
+        pref("drives_network", AnalyticsWidgetWidth::Full, AnalyticsWidgetHeight::Standard),
+    ]
 }
 
 impl Default for AnalyticsDashboardLayout {
@@ -591,18 +613,36 @@ mod tests {
         assert_eq!(parsed.analytics_layout.overview.len(), 7);
         assert_eq!(parsed.analytics_layout.charts.len(), 6);
         assert_eq!(parsed.analytics_layout.sensors.len(), 4);
+        assert_eq!(parsed.analytics_layout.sensors[2].id, "alerts_log");
+        assert_eq!(parsed.analytics_layout.sensors[3].id, "drives_network");
         assert!(parsed.analytics_layout.overview.iter().all(|w| w.visible));
         assert!(parsed.analytics_layout.charts.iter().all(|w| w.visible));
         assert!(parsed.analytics_layout.sensors.iter().all(|w| w.visible));
 
-        // Custom reordered + hidden widget layout round-trips cleanly.
+        // Legacy widget entries without width/height remain valid.
+        let legacy_entry: AnalyticsWidgetPref =
+            serde_json::from_str(r#"{"id":"cpu","visible":true}"#).expect("legacy widget pref");
+        assert_eq!(legacy_entry.width, None);
+        assert_eq!(legacy_entry.height, None);
+
+        // Custom reordered + resized + hidden widget layout round-trips cleanly.
         let mut custom = AppSettings::default();
         custom.analytics_layout.overview.swap(0, 2);
         custom.analytics_layout.charts[1].visible = false;
+        custom.analytics_layout.charts[1].width = Some(AnalyticsWidgetWidth::TwoThirds);
+        custom.analytics_layout.charts[1].height = Some(AnalyticsWidgetHeight::Tall);
         let json = serde_json::to_string(&custom).unwrap();
         let restored: AppSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.analytics_layout.overview[0].id, "live_sensors");
         assert_eq!(restored.analytics_layout.overview[2].id, "capacity");
         assert!(!restored.analytics_layout.charts[1].visible);
+        assert_eq!(
+            restored.analytics_layout.charts[1].width,
+            Some(AnalyticsWidgetWidth::TwoThirds)
+        );
+        assert_eq!(
+            restored.analytics_layout.charts[1].height,
+            Some(AnalyticsWidgetHeight::Tall)
+        );
     }
 }

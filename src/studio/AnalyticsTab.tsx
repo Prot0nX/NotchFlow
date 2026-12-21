@@ -19,7 +19,9 @@ import {
   type AlertEvent,
   type AnalyticsDashboardLayout,
   type AnalyticsPayload,
+  type AnalyticsWidgetHeight,
   type AnalyticsWidgetPref,
+  type AnalyticsWidgetWidth,
   type AppSettings,
   type HardwareSnapshot,
   type HistoryPoint,
@@ -72,22 +74,107 @@ const RANGE_ORDER: HistoryRange[] = [
   'twenty_four_hours',
 ];
 
-const OVERVIEW_SPANS: Record<string, string> = {
-  capacity: 'lg:col-span-4 lg:row-span-2',
-  topology: 'lg:col-span-5 min-h-[290px]',
-  live_sensors: 'lg:col-span-3 min-h-[290px]',
-  telemetry_chart: 'lg:col-span-5 min-h-[280px]',
-  status_alerts: 'lg:col-span-3 min-h-[280px]',
-  cpu_cores: 'lg:col-span-6 min-h-[260px]',
-  storage_memory: 'lg:col-span-6 min-h-[260px]',
+// Explicit static Tailwind JIT class map (never construct lg:col-span-* dynamically)
+const COL_SPAN_CLASSES: Record<number, string> = {
+  3: 'lg:col-span-3',
+  4: 'lg:col-span-4',
+  5: 'lg:col-span-5',
+  6: 'lg:col-span-6',
+  7: 'lg:col-span-7',
+  8: 'lg:col-span-8',
+  9: 'lg:col-span-9',
+  10: 'lg:col-span-10',
+  11: 'lg:col-span-11',
+  12: 'lg:col-span-12',
 };
 
-const SENSORS_SPANS: Record<string, string> = {
-  hardware_specs: 'lg:col-span-12',
-  sensor_matrix: 'lg:col-span-7 min-h-[320px]',
-  alerts_log: 'lg:col-span-5 min-h-[320px]',
-  drives_network: 'lg:col-span-12',
-};
+function widthToCols(w: AnalyticsWidgetWidth): number {
+  switch (w) {
+    case 'third':
+      return 4;
+    case 'half':
+      return 6;
+    case 'two_thirds':
+      return 8;
+    case 'full':
+      return 12;
+  }
+}
+
+function heightToClass(id: string, h: AnalyticsWidgetHeight): string {
+  switch (h) {
+    case 'compact':
+      return id === 'hardware_specs' ? 'min-h-[145px]' : 'min-h-[220px] max-h-[270px]';
+    case 'standard':
+      return 'min-h-[295px]';
+    case 'tall':
+      return 'min-h-[460px] lg:row-span-2';
+  }
+}
+
+/**
+ * Smart 12-column row auto-fill packer.
+ * In edit mode, preserves exact user-chosen column widths (1/3, 1/2, 2/3, Full).
+ * In view mode, expands leftover row space evenly so no row leaves awkward empty gaps.
+ * Properly tracks `row-span-2` tall cards so the following row accounts for reserved columns.
+ */
+function computeSmartGridCols(
+  items: Array<{ id: string; width: AnalyticsWidgetWidth; height: AnalyticsWidgetHeight }>,
+  editing: boolean,
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (editing) {
+    for (const item of items) {
+      result[item.id] = widthToCols(item.width);
+    }
+    return result;
+  }
+
+  let reservedNextRow = 0;
+  let rowAvailable = 12;
+  let rowItems: Array<{ id: string; cols: number; tall: boolean }> = [];
+  let pendingReserve = 0;
+
+  const flushRow = () => {
+    if (rowItems.length === 0) return;
+    const used = rowItems.reduce((sum, x) => sum + x.cols, 0);
+    const leftover = rowAvailable - used;
+    if (leftover > 0) {
+      const expandable = rowItems.filter((x) => !x.tall);
+      const targets = expandable.length > 0 ? expandable : rowItems;
+      const baseAdd = Math.floor(leftover / targets.length);
+      let rem = leftover - baseAdd * targets.length;
+      for (const t of targets) {
+        t.cols += baseAdd + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem -= 1;
+      }
+    }
+    for (const x of rowItems) {
+      result[x.id] = Math.min(12, Math.max(3, x.cols));
+    }
+    rowItems = [];
+    reservedNextRow = pendingReserve;
+    pendingReserve = 0;
+    rowAvailable = Math.max(4, 12 - reservedNextRow);
+  };
+
+  for (const item of items) {
+    const rawCols = widthToCols(item.width);
+    const tall = item.height === 'tall';
+    const clampedCols = Math.min(rawCols, rowAvailable);
+    const used = rowItems.reduce((sum, x) => sum + x.cols, 0);
+    if (rowItems.length > 0 && used + clampedCols > rowAvailable) {
+      flushRow();
+    }
+    const effectiveCols = Math.min(rawCols, rowAvailable);
+    rowItems.push({ id: item.id, cols: effectiveCols, tall });
+    if (tall && effectiveCols < 12) {
+      pendingReserve += effectiveCols;
+    }
+  }
+  flushRow();
+  return result;
+}
 
 function formatTimeLabel(ts: number, range: HistoryRange): string {
   const d = new Date(ts);
@@ -115,13 +202,19 @@ function normalizeList(
   saved: AnalyticsWidgetPref[] | undefined,
   defaults: AnalyticsWidgetPref[],
 ): AnalyticsWidgetPref[] {
-  const allowed = new Set(defaults.map((d) => d.id));
+  const defaultMap = new Map(defaults.map((d) => [d.id, d]));
   const result: AnalyticsWidgetPref[] = [];
   const seen = new Set<string>();
   if (saved) {
     for (const item of saved) {
-      if (allowed.has(item.id) && !seen.has(item.id)) {
-        result.push({ id: item.id, visible: item.visible !== false });
+      const def = defaultMap.get(item.id);
+      if (def && !seen.has(item.id)) {
+        result.push({
+          id: item.id,
+          visible: item.visible !== false,
+          width: item.width ?? def.width ?? 'half',
+          height: item.height ?? def.height ?? 'standard',
+        });
         seen.add(item.id);
       }
     }
@@ -324,6 +417,22 @@ export function AnalyticsTab({
       if (!visible && expandedChartId === id) setExpandedChartId(null);
     },
     [localLayout, commitLayout, expandedChartId],
+  );
+
+  const setWidgetWidth = useCallback(
+    (targetView: AnalyticsView, id: string, width: AnalyticsWidgetWidth) => {
+      const list = localLayout[targetView].map((w) => (w.id === id ? { ...w, width } : w));
+      commitLayout({ ...localLayout, [targetView]: list });
+    },
+    [localLayout, commitLayout],
+  );
+
+  const setWidgetHeight = useCallback(
+    (targetView: AnalyticsView, id: string, height: AnalyticsWidgetHeight) => {
+      const list = localLayout[targetView].map((w) => (w.id === id ? { ...w, height } : w));
+      commitLayout({ ...localLayout, [targetView]: list });
+    },
+    [localLayout, commitLayout],
   );
 
   const resetCurrentViewLayout = useCallback(() => {
@@ -970,6 +1079,13 @@ export function AnalyticsTab({
   const visibleItems = activeList.filter((w) => w.visible);
   const hiddenItems = activeList.filter((w) => !w.visible);
 
+  const normalizedVisible = visibleItems.map((w) => ({
+    id: w.id,
+    width: w.width ?? 'half',
+    height: w.height ?? 'standard',
+  }));
+  const smartCols = computeSmartGridCols(normalizedVisible, editing);
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-3" data-testid="analytics-tab">
       {/* Compact single-row toolbar */}
@@ -1156,42 +1272,52 @@ export function AnalyticsTab({
         </div>
       )}
 
-      {/* OVERVIEW VIEW (Customizable Rich Bento Grid) */}
+      {/* OVERVIEW VIEW (Customizable Smart Auto-Fill Bento Grid) */}
       {view === 'overview' && (
-        <div className="grid min-h-0 flex-1 content-start gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
-          {visibleItems.map((item, idx) => (
-            <DraggableWidgetShell
-              key={item.id}
-              id={item.id}
-              title={widgetTitles[item.id] ?? item.id}
-              editing={editing}
-              colSpanClass={OVERVIEW_SPANS[item.id] ?? 'lg:col-span-6'}
-              isDragging={draggedId === item.id}
-              isDragOver={dragOverId === item.id}
-              canMoveEarlier={idx > 0}
-              canMoveLater={idx < visibleItems.length - 1}
-              onDragStart={handleDragStart}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              onDragEnd={handleDragEnd}
-              onMoveEarlier={(wid) => moveVisibleStep('overview', wid, -1)}
-              onMoveLater={(wid) => moveVisibleStep('overview', wid, 1)}
-              onHide={(wid) => setWidgetVisible('overview', wid, false)}
-            >
-              {renderOverviewWidget(item.id)}
-            </DraggableWidgetShell>
-          ))}
+        <div className="grid min-h-0 flex-1 grid-flow-dense content-start gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
+          {visibleItems.map((item, idx) => {
+            const w = item.width ?? 'half';
+            const h = item.height ?? 'standard';
+            const cols = smartCols[item.id] ?? widthToCols(w);
+            return (
+              <DraggableWidgetShell
+                key={item.id}
+                id={item.id}
+                title={widgetTitles[item.id] ?? item.id}
+                editing={editing}
+                colSpanClass={COL_SPAN_CLASSES[cols] ?? 'lg:col-span-6'}
+                heightClass={heightToClass(item.id, h)}
+                width={w}
+                height={h}
+                isDragging={draggedId === item.id}
+                isDragOver={dragOverId === item.id}
+                canMoveEarlier={idx > 0}
+                canMoveLater={idx < visibleItems.length - 1}
+                onDragStart={handleDragStart}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                onDragEnd={handleDragEnd}
+                onMoveEarlier={(wid) => moveVisibleStep('overview', wid, -1)}
+                onMoveLater={(wid) => moveVisibleStep('overview', wid, 1)}
+                onChangeWidth={(wid, nw) => setWidgetWidth('overview', wid, nw)}
+                onChangeHeight={(wid, nh) => setWidgetHeight('overview', wid, nh)}
+                onHide={(wid) => setWidgetVisible('overview', wid, false)}
+              >
+                {renderOverviewWidget(item.id)}
+              </DraggableWidgetShell>
+            );
+          })}
         </div>
       )}
 
-      {/* CHARTS VIEW (3x2 Matrix + Min/Avg/Max + Expand Focus + Drag & Drop) */}
+      {/* CHARTS VIEW (Unified 12-Col Smart Auto-Fill Matrix + Min/Avg/Max + Expand Focus) */}
       {view === 'charts' && (
         <div
           className={`grid min-h-0 flex-1 gap-3 ${
             expandedChartId
               ? 'grid-cols-1'
-              : 'grid-cols-1 overflow-y-auto pe-1 lg:grid-cols-3 lg:auto-rows-[minmax(220px,1fr)]'
+              : 'grid-cols-1 grid-flow-dense content-start overflow-y-auto pe-1 lg:grid-cols-12'
           }`}
         >
           {(expandedChartId ? visibleItems.filter((w) => w.id === expandedChartId) : visibleItems).map(
@@ -1199,13 +1325,19 @@ export function AnalyticsTab({
               const def = chartDefs[item.id];
               if (!def) return null;
               const isExpanded = expandedChartId === item.id;
+              const w = item.width ?? 'third';
+              const h = item.height ?? 'standard';
+              const cols = isExpanded ? 12 : (smartCols[item.id] ?? widthToCols(w));
               return (
                 <DraggableWidgetShell
                   key={item.id}
                   id={item.id}
                   title={def.title}
                   editing={editing && !isExpanded}
-                  colSpanClass={isExpanded ? 'col-span-1 h-full' : ''}
+                  colSpanClass={isExpanded ? 'col-span-1 h-full' : (COL_SPAN_CLASSES[cols] ?? 'lg:col-span-4')}
+                  heightClass={isExpanded ? 'h-full' : heightToClass(item.id, h)}
+                  width={w}
+                  height={h}
                   isDragging={draggedId === item.id}
                   isDragOver={dragOverId === item.id}
                   canMoveEarlier={idx > 0}
@@ -1217,6 +1349,8 @@ export function AnalyticsTab({
                   onDragEnd={handleDragEnd}
                   onMoveEarlier={(wid) => moveVisibleStep('charts', wid, -1)}
                   onMoveLater={(wid) => moveVisibleStep('charts', wid, 1)}
+                  onChangeWidth={(wid, nw) => setWidgetWidth('charts', wid, nw)}
+                  onChangeHeight={(wid, nh) => setWidgetHeight('charts', wid, nh)}
                   onHide={(wid) => setWidgetVisible('charts', wid, false)}
                 >
                   <MetricChartCard
@@ -1247,32 +1381,42 @@ export function AnalyticsTab({
         </div>
       )}
 
-      {/* SENSORS VIEW (Specs + Searchable Matrix + Drives/NICs + Alerts Log) */}
+      {/* SENSORS VIEW (Zero-Gap Smart Auto-Fill: Specs + Matrix + Alerts + Drives/NICs) */}
       {view === 'sensors' && (
-        <div className="grid min-h-0 flex-1 content-start gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
-          {visibleItems.map((item, idx) => (
-            <DraggableWidgetShell
-              key={item.id}
-              id={item.id}
-              title={widgetTitles[item.id] ?? item.id}
-              editing={editing}
-              colSpanClass={SENSORS_SPANS[item.id] ?? 'lg:col-span-6'}
-              isDragging={draggedId === item.id}
-              isDragOver={dragOverId === item.id}
-              canMoveEarlier={idx > 0}
-              canMoveLater={idx < visibleItems.length - 1}
-              onDragStart={handleDragStart}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              onDragEnd={handleDragEnd}
-              onMoveEarlier={(wid) => moveVisibleStep('sensors', wid, -1)}
-              onMoveLater={(wid) => moveVisibleStep('sensors', wid, 1)}
-              onHide={(wid) => setWidgetVisible('sensors', wid, false)}
-            >
-              {renderSensorsWidget(item.id)}
-            </DraggableWidgetShell>
-          ))}
+        <div className="grid min-h-0 flex-1 grid-flow-dense content-start gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
+          {visibleItems.map((item, idx) => {
+            const w = item.width ?? 'half';
+            const h = item.height ?? 'standard';
+            const cols = smartCols[item.id] ?? widthToCols(w);
+            return (
+              <DraggableWidgetShell
+                key={item.id}
+                id={item.id}
+                title={widgetTitles[item.id] ?? item.id}
+                editing={editing}
+                colSpanClass={COL_SPAN_CLASSES[cols] ?? 'lg:col-span-6'}
+                heightClass={heightToClass(item.id, h)}
+                width={w}
+                height={h}
+                isDragging={draggedId === item.id}
+                isDragOver={dragOverId === item.id}
+                canMoveEarlier={idx > 0}
+                canMoveLater={idx < visibleItems.length - 1}
+                onDragStart={handleDragStart}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                onDragEnd={handleDragEnd}
+                onMoveEarlier={(wid) => moveVisibleStep('sensors', wid, -1)}
+                onMoveLater={(wid) => moveVisibleStep('sensors', wid, 1)}
+                onChangeWidth={(wid, nw) => setWidgetWidth('sensors', wid, nw)}
+                onChangeHeight={(wid, nh) => setWidgetHeight('sensors', wid, nh)}
+                onHide={(wid) => setWidgetVisible('sensors', wid, false)}
+              >
+                {renderSensorsWidget(item.id)}
+              </DraggableWidgetShell>
+            );
+          })}
         </div>
       )}
     </div>

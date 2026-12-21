@@ -360,9 +360,14 @@ export interface NotchProfile {
   updated_at_ms: number;
 }
 
+export type AnalyticsWidgetWidth = 'third' | 'half' | 'two_thirds' | 'full';
+export type AnalyticsWidgetHeight = 'compact' | 'standard' | 'tall';
+
 export interface AnalyticsWidgetPref {
   id: string;
   visible: boolean;
+  width?: AnalyticsWidgetWidth;
+  height?: AnalyticsWidgetHeight;
 }
 
 export interface AnalyticsDashboardLayout {
@@ -373,27 +378,27 @@ export interface AnalyticsDashboardLayout {
 
 export const DEFAULT_ANALYTICS_LAYOUT: AnalyticsDashboardLayout = {
   overview: [
-    { id: 'capacity', visible: true },
-    { id: 'topology', visible: true },
-    { id: 'live_sensors', visible: true },
-    { id: 'telemetry_chart', visible: true },
-    { id: 'status_alerts', visible: true },
-    { id: 'cpu_cores', visible: true },
-    { id: 'storage_memory', visible: true },
+    { id: 'capacity', visible: true, width: 'third', height: 'tall' },
+    { id: 'topology', visible: true, width: 'third', height: 'standard' },
+    { id: 'live_sensors', visible: true, width: 'third', height: 'standard' },
+    { id: 'telemetry_chart', visible: true, width: 'third', height: 'standard' },
+    { id: 'status_alerts', visible: true, width: 'third', height: 'standard' },
+    { id: 'cpu_cores', visible: true, width: 'half', height: 'standard' },
+    { id: 'storage_memory', visible: true, width: 'half', height: 'standard' },
   ],
   charts: [
-    { id: 'combined', visible: true },
-    { id: 'cpu', visible: true },
-    { id: 'ram', visible: true },
-    { id: 'gpu', visible: true },
-    { id: 'thermal', visible: true },
-    { id: 'network', visible: true },
+    { id: 'combined', visible: true, width: 'third', height: 'standard' },
+    { id: 'cpu', visible: true, width: 'third', height: 'standard' },
+    { id: 'ram', visible: true, width: 'third', height: 'standard' },
+    { id: 'gpu', visible: true, width: 'third', height: 'standard' },
+    { id: 'thermal', visible: true, width: 'third', height: 'standard' },
+    { id: 'network', visible: true, width: 'third', height: 'standard' },
   ],
   sensors: [
-    { id: 'hardware_specs', visible: true },
-    { id: 'sensor_matrix', visible: true },
-    { id: 'drives_network', visible: true },
-    { id: 'alerts_log', visible: true },
+    { id: 'hardware_specs', visible: true, width: 'full', height: 'compact' },
+    { id: 'sensor_matrix', visible: true, width: 'two_thirds', height: 'standard' },
+    { id: 'alerts_log', visible: true, width: 'third', height: 'standard' },
+    { id: 'drives_network', visible: true, width: 'full', height: 'standard' },
   ],
 };
 
