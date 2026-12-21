@@ -26,6 +26,7 @@ import {
   type HardwareSnapshot,
   type HistoryPoint,
   type HistoryRange,
+  type HistorySummary,
 } from '../types';
 import {
   formatNetworkSpeed,
@@ -235,6 +236,44 @@ function normalizeLayout(raw?: AnalyticsDashboardLayout): AnalyticsDashboardLayo
   };
 }
 
+function avgFinite(values: Array<number | null | undefined>): number | null {
+  let sum = 0;
+  let count = 0;
+  for (const v of values) {
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      sum += v;
+      count += 1;
+    }
+  }
+  return count > 0 ? sum / count : null;
+}
+
+function maxFinite(values: Array<number | null | undefined>): number | null {
+  let max: number | null = null;
+  for (const v of values) {
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      if (max === null || v > max) max = v;
+    }
+  }
+  return max;
+}
+
+function recomputeSummary(points: HistoryPoint[]): HistorySummary {
+  return {
+    sample_count: points.length,
+    avg_cpu_pct: avgFinite(points.map((p) => p.cpu_pct)),
+    max_cpu_pct: maxFinite(points.map((p) => p.cpu_pct)),
+    avg_ram_pct: avgFinite(points.map((p) => p.ram_pct)),
+    max_ram_pct: maxFinite(points.map((p) => p.ram_pct)),
+    avg_gpu_pct: avgFinite(points.map((p) => p.gpu_pct)),
+    max_gpu_pct: maxFinite(points.map((p) => p.gpu_pct)),
+    max_cpu_temp_c: maxFinite(points.map((p) => p.cpu_temp_c)),
+    max_gpu_temp_c: maxFinite(points.map((p) => p.gpu_temp_c)),
+    peak_net_down_bps: maxFinite(points.map((p) => p.net_down_bps)),
+    peak_net_up_bps: maxFinite(points.map((p) => p.net_up_bps)),
+  };
+}
+
 function computeStats(
   rows: Record<string, string | number | null>[],
   keys: string[],
@@ -290,6 +329,7 @@ export function AnalyticsTab({
   const [expandedChartId, setExpandedChartId] = useState<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [powerSamples, setPowerSamples] = useState<number[]>([]);
   const [localLayout, setLocalLayout] = useState<AnalyticsDashboardLayout>(() =>
     normalizeLayout(settings.analytics_layout),
   );
@@ -328,6 +368,12 @@ export function AnalyticsTab({
 
   // Append fresh live history point for 1m/5m windows when parent snapshot updates.
   useEffect(() => {
+    const livePower =
+      snapshot?.cpu.power_watts.value ?? snapshot?.gpus[0]?.power_watts.value ?? null;
+    if (typeof livePower === 'number' && Number.isFinite(livePower)) {
+      setPowerSamples((prev) => [...prev, livePower].slice(-60));
+    }
+
     const last = snapshot?.recent_history?.[snapshot.recent_history.length - 1];
     if (!last) return;
     setPayload((prev) => {
@@ -338,16 +384,14 @@ export function AnalyticsTab({
       return {
         ...prev,
         points: nextPoints,
-        summary: {
-          ...prev.summary,
-          sample_count: nextPoints.length,
-        },
+        summary: recomputeSummary(nextPoints),
       };
     });
   }, [snapshot]);
 
   const handleClearConfirm = useCallback(async () => {
     setConfirmingClear(false);
+    setPowerSamples([]);
     if (isTauriRuntime()) {
       await invoke('clear_history').catch(() => {});
     }
@@ -529,6 +573,13 @@ export function AnalyticsTab({
   const fpsVal = snapshot?.system.fps.value ?? null;
   const powerVal = snapshot?.cpu.power_watts.value ?? snapshot?.gpus[0]?.power_watts.value ?? null;
   const batVal = snapshot?.system.battery_pct.value ?? null;
+  const avgPowerVal = avgFinite(powerSamples);
+  const avgCpuTempVal = avgFinite(points.map((p) => p.cpu_temp_c));
+  const activeNetIface =
+    snapshot?.network_interfaces.find((n) => n.name === settings.selected_network_interface) ??
+    snapshot?.network_interfaces.find((n) => n.connected) ??
+    snapshot?.network_interfaces[0];
+  const liveNetDownBps = activeNetIface?.download_bps.value ?? null;
   const hasThermalHistory = chartData.some(
     (row) =>
       (typeof row.cpuTemp === 'number' && Number.isFinite(row.cpuTemp)) ||
@@ -602,7 +653,8 @@ export function AnalyticsTab({
       status: snapshot?.system.charging.value ? t.analytics.activeStatus : t.analytics.normalStatus,
       icon: Zap,
       glow: 'blue',
-      startVal: batVal !== null ? formatPercent(batVal, 0) : 'N/A',
+      startVal:
+        batVal !== null ? formatPercent(batVal, 0) : formatPowerWatts(avgPowerVal ?? powerVal),
       nowVal: formatPowerWatts(powerVal),
       dotColor: 'var(--ws-blue-text)',
     },
@@ -618,8 +670,8 @@ export function AnalyticsTab({
         (cpuTempVal !== null && cpuTempVal >= 82) || (gpuTempVal !== null && gpuTempVal >= 80)
           ? 'rose'
           : 'amber',
-      startVal: formatTemperature(cpuTempVal, settings.temp_unit),
-      nowVal: formatTemperature(summary?.max_cpu_temp_c ?? gpuTempVal, settings.temp_unit),
+      startVal: formatTemperature(avgCpuTempVal ?? cpuTempVal, settings.temp_unit),
+      nowVal: formatTemperature(cpuTempVal ?? gpuTempVal, settings.temp_unit),
       dotColor:
         (cpuTempVal !== null && cpuTempVal >= 82) || (gpuTempVal !== null && gpuTempVal >= 80)
           ? 'var(--ws-rose-text)'
@@ -631,7 +683,10 @@ export function AnalyticsTab({
       status: pingVal !== null && pingVal >= 140 ? t.analytics.warningStatus : t.analytics.activeStatus,
       icon: Wifi,
       glow: 'cyan',
-      startVal: formatNetworkSpeed(summary?.peak_net_down_bps, settings.network_unit),
+      startVal: formatNetworkSpeed(
+        liveNetDownBps ?? summary?.peak_net_down_bps,
+        settings.network_unit,
+      ),
       nowVal: pingVal !== null ? `${Math.round(pingVal)} ms` : 'N/A',
       dotColor: 'var(--ws-cyan-text)',
     },
