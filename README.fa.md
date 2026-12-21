@@ -29,7 +29,7 @@
 
 ---
 
-## قابلیت‌های کلیدی (نسخه `v1.0.0`)
+## قابلیت‌های کلیدی (نسخه `v1.1.0`)
 
 - **موتور پنجره ناچ بومی Win32**
   - ۹ موقعیت قرارگیری روی نمایشگر (`top_left`، `top_center`، `top_right`، `left_edge`، `right_edge`، `bottom_left`، `bottom_center`، `bottom_right`، `custom_floating`) و پشتیبانی چندمانیتوره با DPI مختلط (`100%–200%`).
@@ -52,17 +52,20 @@
   - **۱۷ ویجت قابل سفارشی‌سازی** با سبک‌های `Ring / Value / Bar`، اندازه‌های `SM / MD / LG`، مدیریت چند چیدمان همزمان و پیش‌نمایش زنده هماهنگ با ناچ.
   - **۶ قانون هشدار** با Cooldown ضداسپم، تشدید فوری سطح هشدار (`Warning → Critical`)، صدای بومی `MessageBeep`، اعلان Toast ویندوز و بازشدن موقت ناچ.
   - **۷ پروفایل پیش‌فرض** (`Minimal`، `Gaming`، `Productivity`، `Performance`، `Temperature`، `Network`، `Custom`) همراه با Import/Export امن JSON.
+- **پاکسازی هوشمند RAM با کلیک و Auto-Clean اختیاری**
+  - کلیک تکی مستقیم روی ویجت **RAM** در ناچ فشرده (یا دکمه **پاکسازی RAM** در کارت RAM داخل داشبورد بازشده) برای آزادسازی ایمن Working Set پردازش‌های کاربر بدون نیاز به UAC، و پاکسازی خودکار `Modified Page List` و `Low-Priority Standby List` در صورت اجرای برنامه با دسترسی Administrator.
+  - محافظت از پردازش‌های حیاتی ویندوز و خود NotchFlow، جلوگیری از اجرای مکرر با Cooldown (**۵ ثانیه** دستی و **۳۰ تا ۳۶۰۰ ثانیه** خودکار)، نمایش بازخورد ۳ ثانیه‌ای مقدار آزادشده (مثلاً `-1.2 GB`) و تنظیمات اختیاری **پاکسازی خودکار RAM** در تب **رفتار** داخل Studio.
 
 ---
 
-## بسته انتشار `v1.0.0` (ویندوز x64)
+## بسته انتشار `v1.1.0` (ویندوز x64)
 
-فایل نصبی را از صفحه **[GitHub Releases](https://github.com/Prot0nX/NotchFlow/releases/tag/v1.0.0)** دریافت کنید.
+فایل نصبی را از صفحه **[GitHub Releases](https://github.com/Prot0nX/NotchFlow/releases/tag/v1.1.0)** دریافت کنید.
 
 | فایل | حجم | SHA-256 |
 | --- | --- | --- |
-| `src-tauri/target/release/bundle/nsis/NotchFlow_1.0.0_x64-setup.exe` | `3.53 MiB` (`3,700,731` bytes) | `B02E84DC1129BA38A5B76E894C08D1D784A3DBF080952553AFA169F765FBAD7E` |
-| `src-tauri/target/release/notchflow.exe` | `10.15 MiB` (`10,642,944` bytes) | `963EA984DFE779AB994F956149A2CE3AEC726E77F4A33829CF7ECBAD908D9B56` |
+| `src-tauri/target/release/bundle/nsis/NotchFlow_1.1.0_x64-setup.exe` | `3.54 MiB` (`3,714,095` bytes) | `5EB354D26E0473A99B4063B7ABE0D74113DF2865C2B55A8ACFEE6E4653476B6E` |
+| `src-tauri/target/release/notchflow.exe` | `10.21 MiB` (`10,704,896` bytes) | `493BE6CC7ED7A41B92D6A81475C75316708FBF7427E5508DAF81C616540C617A` |
 
 > **نکته:** نصب و حذف با نصاب NSIS در حالت `currentUser` انجام می‌شود و نیازی به دسترسی Administrator ندارد. به‌دلیل نداشتن گواهی تجاری امضای کد (EV Code Signing)، ممکن است Windows SmartScreen در اولین اجرا اعلان تأیید نمایش دهد.
 
@@ -77,11 +80,11 @@ npm install
 # اجرای محیط توسعه (Hot Reload)
 npm run tauri:dev
 
-# بررسی تایپ و اجرای تست‌های فرانت‌اند (۳۴ تست)
+# بررسی تایپ و اجرای تست‌های فرانت‌اند (۳۹ تست)
 npm run typecheck
 npm test
 
-# تحلیل ایستا و تست‌های بک‌اند Rust (۴۳ تست)
+# تحلیل ایستا و تست‌های بک‌اند Rust (۵۱ تست)
 Push-Location src-tauri
 cargo clippy --tests -- -D warnings
 cargo test

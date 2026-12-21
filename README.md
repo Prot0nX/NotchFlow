@@ -29,7 +29,7 @@ Built with **Rust + Tauri 2 + Win32 + Tokio + SQLite** and **React 19 + TypeScri
 
 ---
 
-## Key Features (`v1.0.0`)
+## Key Features (`v1.1.0`)
 
 - **Win32 Dynamic Notch Engine**
   - 9 anchor positions (`top_left`, `top_center`, `top_right`, `left_edge`, `right_edge`, `bottom_left`, `bottom_center`, `bottom_right`, `custom_floating`) with mixed-DPI multi-monitor support (`100%–200%`).
@@ -52,17 +52,20 @@ Built with **Rust + Tauri 2 + Win32 + Tokio + SQLite** and **React 19 + TypeScri
   - **17 customizable widgets** with Drag & Drop reordering, `Ring / Value / Bar` styles, `SM / MD / LG` sizes, multiple layouts, and auto-fit **Live Preview**.
   - **6 alert rules** with warning/critical escalation, cooldown suppression, native `MessageBeep` sound, Windows Toast notifications, and temporary notch expand.
   - **7 built-in profiles** (`Minimal`, `Gaming`, `Productivity`, `Performance`, `Temperature`, `Network`, `Custom`) with safe JSON Import/Export.
+- **Adaptive Click-to-Clean RAM & Optional Auto-Clean**
+  - Single-click directly on the **RAM** widget in the compact notch (or via the **Clean RAM** button inside the expanded dashboard) to safely trim idle user working sets without UAC — and automatically flush the modified page list & low-priority standby list when running elevated.
+  - Protects critical Windows processes and NotchFlow itself, enforces anti-spam cooldowns (`5s` manual, `30–3600s` auto), displays a 3-second freed-memory feedback badge (e.g., `-1.2 GB`), and includes optional **RAM Auto-Clean** threshold controls inside Studio → Behavior.
 
 ---
 
-## Release `v1.0.0` (Windows x64)
+## Release `v1.1.0` (Windows x64)
 
-Download the installer from the **[GitHub Releases](https://github.com/Prot0nX/NotchFlow/releases/tag/v1.0.0)** page.
+Download the installer from the **[GitHub Releases](https://github.com/Prot0nX/NotchFlow/releases/tag/v1.1.0)** page.
 
 | Artifact | Size | SHA-256 |
 | --- | --- | --- |
-| `src-tauri/target/release/bundle/nsis/NotchFlow_1.0.0_x64-setup.exe` | `3.53 MiB` (`3,700,731` bytes) | `B02E84DC1129BA38A5B76E894C08D1D784A3DBF080952553AFA169F765FBAD7E` |
-| `src-tauri/target/release/notchflow.exe` | `10.15 MiB` (`10,642,944` bytes) | `963EA984DFE779AB994F956149A2CE3AEC726E77F4A33829CF7ECBAD908D9B56` |
+| `src-tauri/target/release/bundle/nsis/NotchFlow_1.1.0_x64-setup.exe` | `3.54 MiB` (`3,714,095` bytes) | `5EB354D26E0473A99B4063B7ABE0D74113DF2865C2B55A8ACFEE6E4653476B6E` |
+| `src-tauri/target/release/notchflow.exe` | `10.21 MiB` (`10,704,896` bytes) | `493BE6CC7ED7A41B92D6A81475C75316708FBF7427E5508DAF81C616540C617A` |
 
 > **Note:** The NSIS installer runs in `currentUser` mode and does **not** require Administrator privileges. Because this local build is not signed with a commercial EV code-signing certificate, Windows SmartScreen may display a confirmation prompt on first install.
 
@@ -77,11 +80,11 @@ npm install
 # Run in development mode (hot reload)
 npm run tauri:dev
 
-# Typecheck & run frontend unit tests (34 tests)
+# Typecheck & run frontend unit tests (39 tests)
 npm run typecheck
 npm test
 
-# Lint & test Rust backend (43 tests)
+# Lint & test Rust backend (51 tests)
 Push-Location src-tauri
 cargo clippy --tests -- -D warnings
 cargo test
