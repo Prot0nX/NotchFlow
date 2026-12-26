@@ -5,6 +5,7 @@ pub mod engine;
 pub mod fps;
 pub mod gpu;
 pub mod lhm_bridge;
+pub mod net_processes;
 pub mod network;
 pub mod ping;
 pub mod provider;

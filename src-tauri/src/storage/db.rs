@@ -105,6 +105,15 @@ pub fn compute_history_summary(points: &[HistoryPoint]) -> HistorySummary {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BlockedNetworkApp {
+    pub app_key: String,
+    pub display_name: String,
+    pub exe_path: String,
+    pub rule_hash: String,
+    pub blocked_at_ms: i64,
+}
+
 pub struct Database {
     conn: Mutex<Connection>,
 }
@@ -163,6 +172,16 @@ CREATE TABLE IF NOT EXISTS notch_layouts (
     is_builtin INTEGER NOT NULL DEFAULT 0,
     payload_json TEXT NOT NULL,
     updated_at_ms INTEGER NOT NULL
+);
+";
+
+const SCHEMA_VERSION_4: &str = "
+CREATE TABLE IF NOT EXISTS network_blocked_apps (
+    app_key TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    exe_path TEXT NOT NULL,
+    rule_hash TEXT NOT NULL,
+    blocked_at_ms INTEGER NOT NULL
 );
 ";
 
@@ -253,6 +272,15 @@ impl Database {
                 .map_err(|e| format!("Failed to seed builtin profile '{}': {e}", profile.id))?;
             }
         }
+
+        // Migration v4: persist NotchFlow-managed network firewall block records.
+        conn.execute_batch(SCHEMA_VERSION_4)
+            .map_err(|e| format!("Schema migration v4 failed: {e}"))?;
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at_ms) VALUES (?1, ?2)",
+            params![4, now],
+        )
+        .map_err(|e| format!("Failed to record migration v4: {e}"))?;
         Ok(())
     }
 
@@ -485,6 +513,70 @@ impl Database {
             params![cutoff_ms],
         )
         .map_err(|e| format!("Failed to prune old history: {e}"))
+    }
+
+    pub fn list_blocked_network_apps(&self) -> Result<Vec<BlockedNetworkApp>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT app_key, display_name, exe_path, rule_hash, blocked_at_ms
+                 FROM network_blocked_apps
+                 ORDER BY blocked_at_ms DESC",
+            )
+            .map_err(|e| format!("Failed to prepare blocked apps query: {e}"))?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(BlockedNetworkApp {
+                    app_key: row.get(0)?,
+                    display_name: row.get(1)?,
+                    exe_path: row.get(2)?,
+                    rule_hash: row.get(3)?,
+                    blocked_at_ms: row.get(4)?,
+                })
+            })
+            .map_err(|e| format!("Failed to query blocked apps: {e}"))?;
+
+        Ok(rows.filter_map(Result::ok).collect())
+    }
+
+    pub fn upsert_blocked_network_app(&self, app: &BlockedNetworkApp) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO network_blocked_apps (app_key, display_name, exe_path, rule_hash, blocked_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(app_key) DO UPDATE SET
+               display_name = excluded.display_name,
+               exe_path = excluded.exe_path,
+               rule_hash = excluded.rule_hash,
+               blocked_at_ms = excluded.blocked_at_ms",
+            params![
+                app.app_key,
+                app.display_name,
+                app.exe_path,
+                app.rule_hash,
+                app.blocked_at_ms
+            ],
+        )
+        .map_err(|e| format!("Failed to save blocked app '{}': {e}", app.app_key))?;
+        Ok(())
+    }
+
+    pub fn delete_blocked_network_app(&self, app_key: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "DELETE FROM network_blocked_apps WHERE app_key = ?1",
+            params![app_key],
+        )
+        .map_err(|e| format!("Failed to delete blocked app '{app_key}': {e}"))?;
+        Ok(())
+    }
+
+    pub fn clear_blocked_network_apps(&self) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM network_blocked_apps", [])
+            .map_err(|e| format!("Failed to clear blocked apps: {e}"))?;
+        Ok(())
     }
 
     pub fn list_layouts(&self) -> Result<Vec<NotchLayout>, String> {
@@ -805,5 +897,48 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("db-wal"));
         let _ = std::fs::remove_file(path.with_extension("db-shm"));
+    }
+
+    #[test]
+    fn blocked_network_apps_crud_roundtrip() {
+        let db = Database::open_in_memory().expect("in-memory db");
+        assert!(db.list_blocked_network_apps().expect("empty list").is_empty());
+
+        let app1 = BlockedNetworkApp {
+            app_key: r"c:\apps\chrome.exe".into(),
+            display_name: "Chrome".into(),
+            exe_path: r"C:\Apps\chrome.exe".into(),
+            rule_hash: "abcdef0123456789".into(),
+            blocked_at_ms: 1000,
+        };
+        let app2 = BlockedNetworkApp {
+            app_key: r"c:\apps\discord.exe".into(),
+            display_name: "Discord".into(),
+            exe_path: r"C:\Apps\discord.exe".into(),
+            rule_hash: "1122334455667788".into(),
+            blocked_at_ms: 2000,
+        };
+
+        db.upsert_blocked_network_app(&app1).expect("insert app1");
+        db.upsert_blocked_network_app(&app2).expect("insert app2");
+
+        let listed = db.list_blocked_network_apps().expect("list two");
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].app_key, app2.app_key);
+
+        let mut updated = app1.clone();
+        updated.display_name = "Google Chrome".into();
+        updated.blocked_at_ms = 3000;
+        db.upsert_blocked_network_app(&updated).expect("upsert app1");
+
+        let listed_after = db.list_blocked_network_apps().expect("list after upsert");
+        assert_eq!(listed_after.len(), 2);
+        assert_eq!(listed_after[0].display_name, "Google Chrome");
+
+        db.delete_blocked_network_app(&app2.app_key).expect("delete app2");
+        assert_eq!(db.list_blocked_network_apps().unwrap().len(), 1);
+
+        db.clear_blocked_network_apps().expect("clear all");
+        assert!(db.list_blocked_network_apps().unwrap().is_empty());
     }
 }

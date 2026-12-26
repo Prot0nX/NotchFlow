@@ -9,6 +9,7 @@ import {
   type AppSettings,
   type EdgeOffset,
   type HardwareSnapshot,
+  type NetworkPopoverDirection,
   type NotchLayout,
   type NotchPosition,
   type RamCleanResult,
@@ -29,6 +30,7 @@ import { I18nProvider } from '../i18n';
 import { CompactNotch } from './CompactNotch';
 import { ExpandedDashboard } from './ExpandedDashboard';
 import { InverseFillets } from './InverseFillets';
+import { NetworkProcessPopover, type PopoverHitRect } from './NetworkProcessPopover';
 
 function getAlignmentClass(position: NotchPosition): string {
   switch (position) {
@@ -95,6 +97,15 @@ export function NotchApp() {
   const [snapshot, setSnapshot] = useState<HardwareSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
+  const [netPopoverDir, setNetPopoverDir] = useState<NetworkPopoverDirection | null>(null);
+  const [anchorRect, setAnchorRect] = useState<{
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const [cursorInZone, setCursorInZone] = useState(false);
   const [clickedOpen, setClickedOpen] = useState(false);
   const [fullscreenActive, setFullscreenActive] = useState(false);
@@ -114,6 +125,9 @@ export function NotchApp() {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const alertTimerRef = useRef<number | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
+  const netPopoverCloseTimerRef = useRef<number | null>(null);
+  const netWidgetHoveredRef = useRef(false);
+  const netPopoverHoveredRef = useRef(false);
   const ramFeedbackTimerRef = useRef<number | null>(null);
   const ramCooldownTimerRef = useRef<number | null>(null);
   const dragStateRef = useRef<ActiveDragState | null>(null);
@@ -139,6 +153,7 @@ export function NotchApp() {
     ((settings.auto_hide || fullscreenAutoHide) &&
       !cursorInZone &&
       !hovered &&
+      netPopoverDir === null &&
       !clickedOpen &&
       !effectiveKeepExpanded &&
       !alertExpandActive &&
@@ -181,6 +196,68 @@ export function NotchApp() {
     }
   }, []);
 
+  const clearNetPopoverCloseTimer = useCallback(() => {
+    if (netPopoverCloseTimerRef.current !== null) {
+      window.clearTimeout(netPopoverCloseTimerRef.current);
+      netPopoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleCloseNetPopover = useCallback(() => {
+    clearNetPopoverCloseTimer();
+    netPopoverCloseTimerRef.current = window.setTimeout(() => {
+      netPopoverCloseTimerRef.current = null;
+      if (!netWidgetHoveredRef.current && !netPopoverHoveredRef.current) {
+        setNetPopoverDir(null);
+      }
+    }, 220);
+  }, [clearNetPopoverCloseTimer]);
+
+  const syncPopoverHitRect = useCallback((rect: PopoverHitRect | null) => {
+    if (!isTauriRuntime()) return;
+    invoke('update_popover_hit_rect', { rect }).catch(() => {});
+  }, []);
+
+  const handleNetWidgetHover = useCallback(
+    (direction: NetworkPopoverDirection | null) => {
+      if (direction !== null) {
+        if (isExpanded || isDragging || fullscreenHide) return;
+        netWidgetHoveredRef.current = true;
+        clearNetPopoverCloseTimer();
+        clearHoverTimer();
+        setHovered(false);
+        const el = shellRef.current;
+        if (el) {
+          const rect = el.getBoundingClientRect();
+          setAnchorRect({
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            width: rect.width,
+            height: rect.height,
+          });
+        }
+        setNetPopoverDir(direction);
+      } else {
+        netWidgetHoveredRef.current = false;
+        scheduleCloseNetPopover();
+      }
+    },
+    [clearHoverTimer, clearNetPopoverCloseTimer, fullscreenHide, isDragging, isExpanded, scheduleCloseNetPopover],
+  );
+
+  const handleNetPopoverMouseEnter = useCallback(() => {
+    netPopoverHoveredRef.current = true;
+    clearNetPopoverCloseTimer();
+    clearHoverTimer();
+  }, [clearHoverTimer, clearNetPopoverCloseTimer]);
+
+  const handleNetPopoverMouseLeave = useCallback(() => {
+    netPopoverHoveredRef.current = false;
+    scheduleCloseNetPopover();
+  }, [scheduleCloseNetPopover]);
+
   const syncHitRect = useCallback(() => {
     const el = shellRef.current;
     if (!el || !isTauriRuntime()) return;
@@ -205,6 +282,14 @@ export function NotchApp() {
         ? prev
         : { width: rect.width, height: rect.height },
     );
+    setAnchorRect({
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      width: rect.width,
+      height: rect.height,
+    });
   }, []);
 
   const showRamCleanFeedback = useCallback((result: RamCleanResult) => {
@@ -320,6 +405,7 @@ export function NotchApp() {
 
     return () => {
       clearHoverTimer();
+      clearNetPopoverCloseTimer();
       if (alertTimerRef.current !== null) {
         window.clearTimeout(alertTimerRef.current);
       }
@@ -337,7 +423,7 @@ export function NotchApp() {
       unlistenAlert.then((fn) => fn());
       unlistenRamCleaned.then((fn) => fn());
     };
-  }, [clearHoverTimer, fetchInitial, showRamCleanFeedback, startRamCooldown]);
+  }, [clearHoverTimer, clearNetPopoverCloseTimer, fetchInitial, showRamCleanFeedback, startRamCooldown]);
 
   useEffect(() => {
     const onResize = () => {
@@ -432,19 +518,41 @@ export function NotchApp() {
     return () => window.removeEventListener('blur', handleWindowBlur);
   }, [finishDockedDrag]);
 
+  useEffect(() => {
+    if (isExpanded || isDragging || fullscreenHide) {
+      clearNetPopoverCloseTimer();
+      netWidgetHoveredRef.current = false;
+      netPopoverHoveredRef.current = false;
+      setNetPopoverDir(null);
+      syncPopoverHitRect(null);
+    }
+  }, [clearNetPopoverCloseTimer, fullscreenHide, isDragging, isExpanded, syncPopoverHitRect]);
+
   const handleMouseEnter = useCallback(() => {
     clearHoverTimer();
-    if (pointerDownRef.current || dragStateRef.current?.dragging || isExpanded) {
+    if (
+      pointerDownRef.current ||
+      dragStateRef.current?.dragging ||
+      isExpanded ||
+      netWidgetHoveredRef.current ||
+      netPopoverHoveredRef.current ||
+      netPopoverDir !== null
+    ) {
       return;
     }
     if (!settings.expand_on_hover) return;
     hoverTimerRef.current = window.setTimeout(() => {
       hoverTimerRef.current = null;
-      if (!pointerDownRef.current && !dragStateRef.current?.dragging) {
+      if (
+        !pointerDownRef.current &&
+        !dragStateRef.current?.dragging &&
+        !netWidgetHoveredRef.current &&
+        !netPopoverHoveredRef.current
+      ) {
         setHovered(true);
       }
     }, HOVER_EXPAND_DELAY_MS);
-  }, [clearHoverTimer, isExpanded, settings.expand_on_hover]);
+  }, [clearHoverTimer, isExpanded, netPopoverDir, settings.expand_on_hover]);
 
   const handleMouseLeave = useCallback(() => {
     clearHoverTimer();
@@ -720,6 +828,7 @@ export function NotchApp() {
               draggable={canDragCompact}
               dragging={isDragging}
               onCleanRam={handleCleanRam}
+              onNetWidgetHover={handleNetWidgetHover}
               onExpand={() => {
                 if (settings.expand_on_click) setClickedOpen(true);
               }}
@@ -729,6 +838,20 @@ export function NotchApp() {
             />
           )}
         </div>
+
+        <NetworkProcessPopover
+          open={!isExpanded && !fullscreenHide && !isDragging && netPopoverDir !== null}
+          direction={netPopoverDir ?? 'download'}
+          position={settings.position}
+          anchorRect={anchorRect}
+          viewportSize={viewportSize}
+          networkUnit={settings.network_unit}
+          demoMode={Boolean(snapshot?.demo_mode || settings.demo_mode)}
+          onMouseEnter={handleNetPopoverMouseEnter}
+          onMouseLeave={handleNetPopoverMouseLeave}
+          onDirectionChange={setNetPopoverDir}
+          onHitRectChange={syncPopoverHitRect}
+        />
       </div>
     </I18nProvider>
   );

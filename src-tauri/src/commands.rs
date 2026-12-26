@@ -2,6 +2,9 @@
 use crate::alerts::notifier;
 use crate::alerts::types::{AlertEvent, AlertMetric, AlertSeverity};
 use crate::logging;
+use crate::sensors::net_processes::{
+    self, NetworkActionResult, NetworkProcessSnapshot,
+};
 use crate::sensors::ram_cleaner::{
     clean_ram_demo, execute_ram_clean, RamCleanResult, RamCleanTrigger,
 };
@@ -139,6 +142,65 @@ pub fn reset_position(app: AppHandle, state: State<'_, AppState>) -> Result<AppS
 #[tauri::command]
 pub fn update_hit_rect(rect: hit_test::HitRect) {
     hit_test::update_hit_rect(rect);
+}
+
+#[tauri::command]
+pub fn update_popover_hit_rect(rect: Option<hit_test::HitRect>) {
+    hit_test::update_popover_hit_rect(rect);
+}
+
+#[tauri::command]
+pub async fn get_network_processes(
+    state: State<'_, AppState>,
+) -> Result<NetworkProcessSnapshot, String> {
+    let demo_mode = get_settings_snapshot(&state).demo_mode;
+    let manager = Arc::clone(&state.net_processes);
+    tokio::task::spawn_blocking(move || manager.snapshot(demo_mode))
+        .await
+        .map_err(|e| format!("Network process snapshot task failed: {e}"))
+}
+
+#[tauri::command]
+pub async fn kill_network_process(
+    state: State<'_, AppState>,
+    app_key: String,
+) -> Result<NetworkActionResult, String> {
+    let demo_mode = get_settings_snapshot(&state).demo_mode;
+    let manager = Arc::clone(&state.net_processes);
+    tokio::task::spawn_blocking(move || manager.kill_app(&app_key, demo_mode))
+        .await
+        .map_err(|e| format!("Kill process task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn disconnect_network_process(
+    state: State<'_, AppState>,
+    app_key: String,
+) -> Result<NetworkActionResult, String> {
+    let demo_mode = get_settings_snapshot(&state).demo_mode;
+    let manager = Arc::clone(&state.net_processes);
+    tokio::task::spawn_blocking(move || manager.disconnect_app(&app_key, demo_mode))
+        .await
+        .map_err(|e| format!("Disconnect process task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn unblock_network_process(
+    state: State<'_, AppState>,
+    app_key: String,
+) -> Result<NetworkActionResult, String> {
+    let demo_mode = get_settings_snapshot(&state).demo_mode;
+    let manager = Arc::clone(&state.net_processes);
+    tokio::task::spawn_blocking(move || manager.unblock_app(&app_key, demo_mode))
+        .await
+        .map_err(|e| format!("Unblock process task failed: {e}"))?
+}
+
+#[tauri::command]
+pub fn relaunch_as_admin(app: AppHandle) -> Result<(), String> {
+    net_processes::relaunch_as_admin()?;
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]

@@ -10,6 +10,7 @@ mod window;
 
 use alerts::types::AlertEvent;
 use sensors::engine;
+use sensors::net_processes::{self, NetworkProcessManager};
 use sensors::ram_cleaner::RamCleanerState;
 use sensors::types::{HardwareSnapshot, HistoryPoint};
 use std::collections::VecDeque;
@@ -29,6 +30,7 @@ pub struct AppState {
     pub live_ring: Arc<RwLock<VecDeque<HistoryPoint>>>,
     pub recent_alerts: Arc<RwLock<VecDeque<AlertEvent>>>,
     pub ram_cleaner: Arc<Mutex<RamCleanerState>>,
+    pub net_processes: Arc<NetworkProcessManager>,
 }
 
 impl AppState {
@@ -80,6 +82,8 @@ impl AppState {
 
 // ===== INITIALIZATION =====
 fn main() {
+    net_processes::wait_for_parent_exit_if_requested();
+
     let db_path = db::default_db_path();
     let database = match Database::open_at(&db_path) {
         Ok(d) => Arc::new(d),
@@ -99,6 +103,8 @@ fn main() {
     let recent_alerts: Arc<RwLock<VecDeque<AlertEvent>>> =
         Arc::new(RwLock::new(VecDeque::with_capacity(50)));
     let ram_cleaner = Arc::new(Mutex::new(RamCleanerState::new()));
+    let net_processes = Arc::new(NetworkProcessManager::new(Arc::clone(&database)));
+    net_processes.init_blocked_apps(initial_settings.persist_network_blocks);
 
     let state = AppState {
         db: Arc::clone(&database),
@@ -108,6 +114,7 @@ fn main() {
         live_ring: Arc::clone(&live_ring),
         recent_alerts: Arc::clone(&recent_alerts),
         ram_cleaner: Arc::clone(&ram_cleaner),
+        net_processes: Arc::clone(&net_processes),
     };
 
     tauri::Builder::default()
@@ -126,6 +133,12 @@ fn main() {
             commands::set_notch_dragging,
             commands::reset_position,
             commands::update_hit_rect,
+            commands::update_popover_hit_rect,
+            commands::get_network_processes,
+            commands::kill_network_process,
+            commands::disconnect_network_process,
+            commands::unblock_network_process,
+            commands::relaunch_as_admin,
             commands::open_studio,
             commands::toggle_demo_mode,
             commands::set_keep_open,
@@ -183,6 +196,17 @@ fn main() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running NotchFlow");
+        .build(tauri::generate_context!())
+        .expect("error while building NotchFlow")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                let state = app_handle.state::<AppState>();
+                let persist = state
+                    .settings
+                    .lock()
+                    .map(|s| s.persist_network_blocks)
+                    .unwrap_or(false);
+                state.net_processes.cleanup_on_exit(persist);
+            }
+        });
 }

@@ -1,4 +1,4 @@
-import { Sliders, Sparkles } from 'lucide-react';
+import { ShieldBan, Sliders, Sparkles } from 'lucide-react';
 import type { AppSettings, FullscreenBehavior } from '../types';
 import { useI18n } from '../i18n';
 import { BentoCard, ToggleSwitch } from '../components/ui/WorkspacePrimitives';
@@ -168,6 +168,28 @@ export function BehaviorTab({ settings, onPatch }: BehaviorTabProps) {
             </div>
           </div>
         </section>
+
+        <div
+          data-testid="persist-network-blocks-setting"
+          className={`ws-tile flex min-h-[64px] items-center justify-between gap-3 px-4 py-3 ${
+            settings.persist_network_blocks ? 'ws-glow-emerald' : ''
+          }`}
+        >
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5 text-sm font-medium text-[var(--ws-text-primary)]">
+              <ShieldBan size={14} className="text-amber-400" />
+              <span>{t.studio.persistNetworkBlocks}</span>
+            </div>
+            <p className="text-xs text-[var(--ws-text-muted)]">
+              {t.studio.persistNetworkBlocksDesc}
+            </p>
+          </div>
+          <ToggleSwitch
+            ariaLabel={t.studio.persistNetworkBlocks}
+            checked={Boolean(settings.persist_network_blocks)}
+            onChange={(checked) => onPatch({ persist_network_blocks: checked })}
+          />
+        </div>
       </div>
     </BentoCard>
   );

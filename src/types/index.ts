@@ -76,6 +76,40 @@ export interface RamCleanUiState {
   lastResult: RamCleanResult | null;
 }
 
+export type NetworkPopoverDirection = 'download' | 'upload';
+export type NetworkPopoverSortMode = 'total' | 'live';
+
+export interface NetworkProcessEntry {
+  app_key: string;
+  display_name: string;
+  exe_name: string;
+  exe_path: string | null;
+  pids: number[];
+  download_bps: number;
+  upload_bps: number;
+  total_download_bytes: number;
+  total_upload_bytes: number;
+  active_connections: number;
+  is_protected: boolean;
+  is_blocked: boolean;
+}
+
+export interface NetworkProcessSnapshot {
+  elevated: boolean;
+  etw_active: boolean;
+  processes: NetworkProcessEntry[];
+  blocked_apps: NetworkProcessEntry[];
+  timestamp_ms: number;
+}
+
+export interface NetworkActionResult {
+  success: boolean;
+  message: string;
+  affected_pids: number;
+  dropped_connections: number;
+  firewall_applied: boolean;
+}
+
 export interface RamMetrics {
   total_bytes: number;
   used_bytes: number;
@@ -464,6 +498,7 @@ export interface AppSettings {
   ram_auto_clean_enabled: boolean;
   ram_auto_clean_threshold_pct: number;
   ram_auto_clean_cooldown_secs: number;
+  persist_network_blocks: boolean;
   appearance: AppearanceStyle;
   analytics_layout?: AnalyticsDashboardLayout;
   sensor_colors: SensorColors;
@@ -535,6 +570,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ram_auto_clean_enabled: false,
   ram_auto_clean_threshold_pct: 85,
   ram_auto_clean_cooldown_secs: 120,
+  persist_network_blocks: false,
   appearance: {
     custom_bg_color: null,
     accent_color: '#38BDF8',

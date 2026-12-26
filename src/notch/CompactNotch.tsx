@@ -4,6 +4,7 @@ import {
   type AppSettings,
   type HardwareSnapshot,
   type LayoutAlignment,
+  type NetworkPopoverDirection,
   type NotchLayout,
   type RamCleanUiState,
 } from '../types';
@@ -19,6 +20,7 @@ interface CompactNotchProps {
   draggable?: boolean;
   dragging?: boolean;
   onCleanRam?: () => void;
+  onNetWidgetHover?: (direction: NetworkPopoverDirection | null) => void;
   onExpand: () => void;
   onOpenStudio: () => void;
 }
@@ -45,6 +47,7 @@ export const CompactNotch = memo(function CompactNotch({
   draggable = false,
   dragging = false,
   onCleanRam,
+  onNetWidgetHover,
   onExpand,
   onOpenStudio,
 }: CompactNotchProps) {
@@ -114,6 +117,7 @@ export const CompactNotch = memo(function CompactNotch({
           vertical={vertical}
           ramCleanState={ramCleanState}
           onCleanRam={onCleanRam}
+          onNetWidgetHover={onNetWidgetHover}
         />
       ))}
     </div>

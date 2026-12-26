@@ -30,6 +30,7 @@ static CURRENT_HIT_RECT: Mutex<HitRect> = Mutex::new(HitRect {
     height: 0.0,
     dpr: 1.0,
 });
+static POPOVER_HIT_RECT: Mutex<Option<HitRect>> = Mutex::new(None);
 
 // ===== CORE LOGIC =====
 pub fn set_force_click_through(on: bool) {
@@ -48,6 +49,24 @@ pub fn update_hit_rect(rect: HitRect) {
     if let Ok(mut guard) = CURRENT_HIT_RECT.lock() {
         *guard = rect;
     }
+}
+
+pub fn update_popover_hit_rect(rect: Option<HitRect>) {
+    if let Ok(mut guard) = POPOVER_HIT_RECT.lock() {
+        *guard = rect;
+    }
+}
+
+pub fn point_inside_any_hit_rect(
+    cursor_x: i32,
+    cursor_y: i32,
+    win_x: i32,
+    win_y: i32,
+    main_rect: HitRect,
+    popover_rect: Option<HitRect>,
+) -> bool {
+    point_inside_hit_rect(cursor_x, cursor_y, win_x, win_y, main_rect)
+        || popover_rect.is_some_and(|p| point_inside_hit_rect(cursor_x, cursor_y, win_x, win_y, p))
 }
 
 pub fn point_inside_hit_rect(
@@ -132,7 +151,8 @@ pub fn start_poller(app: AppHandle) {
                         size.height as i32,
                     );
                     let rect = CURRENT_HIT_RECT.lock().map(|g| *g).unwrap_or_default();
-                    let inside = point_inside_hit_rect(cx, cy, pos.x, pos.y, rect);
+                    let popover_rect = POPOVER_HIT_RECT.lock().map(|g| *g).unwrap_or(None);
+                    let inside = point_inside_any_hit_rect(cx, cy, pos.x, pos.y, rect, popover_rect);
                     let ignore = should_ignore_cursor(
                         FORCE_CLICK_THROUGH.load(Ordering::SeqCst),
                         IS_DRAGGING.load(Ordering::SeqCst),
@@ -198,5 +218,28 @@ mod tests {
         assert!(should_ignore_cursor(false, false, false));
         assert!(should_ignore_cursor(true, false, true));
         assert!(!should_ignore_cursor(false, false, true));
+    }
+
+    #[test]
+    fn popover_hit_rect_extends_and_clears_hit_area() {
+        let main = HitRect {
+            x: 300.0,
+            y: 100.0,
+            width: 80.0,
+            height: 200.0,
+            dpr: 1.0,
+        };
+        let popover = HitRect {
+            x: 20.0,
+            y: 100.0,
+            width: 270.0,
+            height: 280.0,
+            dpr: 1.0,
+        };
+
+        assert!(!point_inside_any_hit_rect(100, 150, 0, 0, main, None));
+        assert!(point_inside_any_hit_rect(100, 150, 0, 0, main, Some(popover)));
+        assert!(point_inside_any_hit_rect(340, 150, 0, 0, main, Some(popover)));
+        assert!(!point_inside_any_hit_rect(100, 420, 0, 0, main, Some(popover)));
     }
 }

@@ -34,6 +34,7 @@ import {
 import { AmberTickArcGauge } from './AmberTickArcGauge';
 import { SubsystemDeviceCard } from './SubsystemDeviceCard';
 import { NotchAiCard } from './NotchAiCard';
+import { NetworkProcessesPanel } from '../analytics/NetworkProcessesPanel';
 
 interface CarbonAnalyticsViewProps {
   settings: AppSettings;
@@ -59,6 +60,7 @@ export function CarbonAnalyticsView({
 }: CarbonAnalyticsViewProps) {
   const { t } = useI18n();
   const [rangePill, setRangePill] = useState<RangePill>('5m');
+  const [carbonView, setCarbonView] = useState<'telemetry' | 'network'>('telemetry');
   const [subFilter, setSubFilter] = useState<SubsystemFilter>('all');
   const [selectedNode, setSelectedNode] = useState<TopologyNodeId>('all');
   const [topoZoom, setTopoZoom] = useState(1);
@@ -306,6 +308,33 @@ export function CarbonAnalyticsView({
               ? formatPowerWatts(totalPower)
               : formatPercent(cpuVal, 0);
 
+  if (carbonView === 'network') {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3" data-testid="carbon-analytics-view">
+        <div className="ws-card flex shrink-0 items-center justify-between gap-2 px-4 py-2.5">
+          <h2 className="text-sm font-bold tracking-tight text-[var(--ws-text-primary)]">
+            {t.netProcesses.title}
+          </h2>
+          <SegmentedPill
+            value={carbonView}
+            onChange={setCarbonView}
+            options={[
+              { value: 'telemetry', label: t.netProcesses.telemetryTab },
+              { value: 'network', label: t.analytics.networkTab },
+            ]}
+          />
+        </div>
+        <NetworkProcessesPanel
+          settings={settings}
+          demoMode={Boolean(snapshot?.demo_mode || settings.demo_mode)}
+          onUpdateSettings={(next) =>
+            onPatch({ persist_network_blocks: next.persist_network_blocks })
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_minmax(0,1.02fr)] gap-3"
@@ -318,15 +347,25 @@ export function CarbonAnalyticsView({
             <h2 className="text-sm font-bold tracking-tight text-[var(--ws-text-primary)]">
               {t.carbon.powerTitle}
             </h2>
-            <SegmentedPill
-              value={rangePill}
-              onChange={setRangePill}
-              options={[
-                { value: '1m', label: '1m' },
-                { value: '5m', label: '5m' },
-                { value: '1h', label: '1h' },
-              ]}
-            />
+            <div className="flex items-center gap-2">
+              <SegmentedPill
+                value={carbonView}
+                onChange={setCarbonView}
+                options={[
+                  { value: 'telemetry', label: t.netProcesses.telemetryTab },
+                  { value: 'network', label: t.analytics.networkTab },
+                ]}
+              />
+              <SegmentedPill
+                value={rangePill}
+                onChange={setRangePill}
+                options={[
+                  { value: '1m', label: '1m' },
+                  { value: '5m', label: '5m' },
+                  { value: '1h', label: '1h' },
+                ]}
+              />
+            </div>
           </div>
 
           {/* 3-column headline KPI strip */}

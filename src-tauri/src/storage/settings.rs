@@ -353,6 +353,8 @@ pub struct AppSettings {
     #[serde(default = "default_ram_auto_clean_cooldown_secs")]
     pub ram_auto_clean_cooldown_secs: u64,
     #[serde(default)]
+    pub persist_network_blocks: bool,
+    #[serde(default)]
     pub appearance: AppearanceStyle,
     #[serde(default)]
     pub analytics_layout: AnalyticsDashboardLayout,
@@ -403,6 +405,7 @@ impl Default for AppSettings {
             ram_auto_clean_enabled: false,
             ram_auto_clean_threshold_pct: default_ram_auto_clean_threshold_pct(),
             ram_auto_clean_cooldown_secs: default_ram_auto_clean_cooldown_secs(),
+            persist_network_blocks: false,
             appearance: AppearanceStyle::default(),
             analytics_layout: AnalyticsDashboardLayout::default(),
             sensor_colors: SensorColors::default(),
@@ -795,5 +798,23 @@ mod tests {
         parsed_show.validate_and_clamp().unwrap();
         assert_eq!(parsed_show.fullscreen_behavior, Some(FullscreenBehavior::AlwaysShow));
         assert!(!parsed_show.hide_on_fullscreen);
+    }
+
+    #[test]
+    fn persist_network_blocks_defaults_false_and_roundtrips() {
+        assert!(!AppSettings::default().persist_network_blocks);
+
+        let mut legacy = serde_json::to_value(AppSettings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("persist_network_blocks");
+        let parsed: AppSettings = serde_json::from_value(legacy).unwrap();
+        assert!(!parsed.persist_network_blocks);
+
+        let updated = AppSettings {
+            persist_network_blocks: true,
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&updated).unwrap();
+        let reloaded: AppSettings = serde_json::from_str(&json).unwrap();
+        assert!(reloaded.persist_network_blocks);
     }
 }

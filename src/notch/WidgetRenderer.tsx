@@ -18,6 +18,7 @@ import {
   WIDGET_CATALOG,
   type AppSettings,
   type HardwareSnapshot,
+  type NetworkPopoverDirection,
   type RamCleanUiState,
   type SensorAvailability,
   type WidgetItem,
@@ -41,6 +42,7 @@ interface WidgetRendererProps {
   vertical: boolean;
   ramCleanState?: RamCleanUiState;
   onCleanRam?: () => void;
+  onNetWidgetHover?: (direction: NetworkPopoverDirection | null) => void;
 }
 
 interface ResolvedMetric {
@@ -328,11 +330,25 @@ export const WidgetRenderer = memo(function WidgetRenderer({
   vertical,
   ramCleanState,
   onCleanRam,
+  onNetWidgetHover,
 }: WidgetRendererProps) {
   const { t } = useI18n();
   const metric = resolveMetric(item, settings, snapshot);
   const fontSize = Math.max(9, Math.min(16, settings.appearance.font_size));
   const isRamInteractive = item.widget_type === 'ram_usage' && Boolean(onCleanRam);
+  const netDirection: NetworkPopoverDirection | null =
+    item.widget_type === 'net_down'
+      ? 'download'
+      : item.widget_type === 'net_up'
+        ? 'upload'
+        : null;
+  const netHoverProps =
+    netDirection && onNetWidgetHover
+      ? {
+          onMouseEnter: () => onNetWidgetHover(netDirection),
+          onMouseLeave: () => onNetWidgetHover(null),
+        }
+      : {};
   const isCleaning = isRamInteractive && Boolean(ramCleanState?.cleaning);
   const isCooldown = isRamInteractive && Boolean(ramCleanState?.cooldownActive);
   const lastCleanResult = isRamInteractive ? ramCleanState?.lastResult ?? null : null;
@@ -394,7 +410,7 @@ export const WidgetRenderer = memo(function WidgetRenderer({
 
   if (item.style === 'ring' && metric.supportsRing) {
     return wrapInteractive(
-      <div data-testid={`widget-${item.widget_type}`} data-style="ring">
+      <div data-testid={`widget-${item.widget_type}`} data-style="ring" {...netHoverProps}>
         <ProgressRing
           label={item.show_label ? metric.label : ''}
           value={metric.percent}
@@ -419,6 +435,7 @@ export const WidgetRenderer = memo(function WidgetRenderer({
         data-style="bar"
         title={isRamInteractive ? undefined : tooltip}
         aria-label={isRamInteractive ? undefined : tooltip}
+        {...netHoverProps}
         className="flex flex-col items-center gap-0.5"
         style={{ width: barW }}
       >
@@ -465,6 +482,7 @@ export const WidgetRenderer = memo(function WidgetRenderer({
       data-style="value"
       title={isRamInteractive ? undefined : tooltip}
       aria-label={isRamInteractive ? undefined : tooltip}
+      {...netHoverProps}
       className={`flex items-center gap-1 leading-none ${vertical ? 'flex-col' : 'flex-row'}`}
     >
       <span

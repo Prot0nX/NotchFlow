@@ -63,8 +63,10 @@ import {
   HardwareSpecsWidget,
   StorageMemoryWidget,
 } from '../components/analytics/AnalyticsRichWidgets';
+import { NetworkProcessesPanel } from '../components/analytics/NetworkProcessesPanel';
 
-export type AnalyticsView = 'overview' | 'charts' | 'sensors';
+type LayoutView = 'overview' | 'charts' | 'sensors';
+export type AnalyticsView = LayoutView | 'network';
 type ChartFocusMode = 'all' | 'cpu' | 'ram' | 'gpu' | 'temp' | 'net';
 
 const RANGE_ORDER: HistoryRange[] = [
@@ -430,7 +432,7 @@ export function AnalyticsTab({
 
   // ===== Drag & Drop + Visibility Controls =====
   const reorderInView = useCallback(
-    (targetView: AnalyticsView, fromId: string, toId: string) => {
+    (targetView: LayoutView, fromId: string, toId: string) => {
       if (fromId === toId) return;
       const list = [...localLayout[targetView]];
       const fromIdx = list.findIndex((x) => x.id === fromId);
@@ -444,7 +446,7 @@ export function AnalyticsTab({
   );
 
   const moveVisibleStep = useCallback(
-    (targetView: AnalyticsView, id: string, delta: -1 | 1) => {
+    (targetView: LayoutView, id: string, delta: -1 | 1) => {
       const visibleIds = localLayout[targetView].filter((w) => w.visible).map((w) => w.id);
       const pos = visibleIds.indexOf(id);
       const targetPos = pos + delta;
@@ -455,7 +457,7 @@ export function AnalyticsTab({
   );
 
   const setWidgetVisible = useCallback(
-    (targetView: AnalyticsView, id: string, visible: boolean) => {
+    (targetView: LayoutView, id: string, visible: boolean) => {
       const list = localLayout[targetView].map((w) => (w.id === id ? { ...w, visible } : w));
       commitLayout({ ...localLayout, [targetView]: list });
       if (!visible && expandedChartId === id) setExpandedChartId(null);
@@ -464,7 +466,7 @@ export function AnalyticsTab({
   );
 
   const setWidgetWidth = useCallback(
-    (targetView: AnalyticsView, id: string, width: AnalyticsWidgetWidth) => {
+    (targetView: LayoutView, id: string, width: AnalyticsWidgetWidth) => {
       const list = localLayout[targetView].map((w) => (w.id === id ? { ...w, width } : w));
       commitLayout({ ...localLayout, [targetView]: list });
     },
@@ -472,7 +474,7 @@ export function AnalyticsTab({
   );
 
   const setWidgetHeight = useCallback(
-    (targetView: AnalyticsView, id: string, height: AnalyticsWidgetHeight) => {
+    (targetView: LayoutView, id: string, height: AnalyticsWidgetHeight) => {
       const list = localLayout[targetView].map((w) => (w.id === id ? { ...w, height } : w));
       commitLayout({ ...localLayout, [targetView]: list });
     },
@@ -480,6 +482,7 @@ export function AnalyticsTab({
   );
 
   const resetCurrentViewLayout = useCallback(() => {
+    if (view === 'network') return;
     commitLayout({
       ...localLayout,
       [view]: DEFAULT_ANALYTICS_LAYOUT[view].map((w) => ({ ...w })),
@@ -506,7 +509,7 @@ export function AnalyticsTab({
     (targetId: string, e: DragEvent<HTMLDivElement>) => {
       e.preventDefault();
       const sourceId = draggedId || e.dataTransfer.getData('text/plain');
-      if (sourceId && sourceId !== targetId) {
+      if (view !== 'network' && sourceId && sourceId !== targetId) {
         reorderInView(view, sourceId, targetId);
       }
       setDraggedId(null);
@@ -1130,7 +1133,7 @@ export function AnalyticsTab({
     }
   };
 
-  const activeList = localLayout[view];
+  const activeList = view === 'network' ? [] : localLayout[view];
   const visibleItems = activeList.filter((w) => w.visible);
   const hiddenItems = activeList.filter((w) => !w.visible);
 
@@ -1183,15 +1186,18 @@ export function AnalyticsTab({
                 ['overview', t.analytics.overviewTab],
                 ['charts', t.analytics.chartsTab],
                 ['sensors', t.analytics.sensorsTab],
+                ['network', t.analytics.networkTab],
               ] as const
             ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
+                data-testid={`analytics-subtab-${id}`}
                 aria-pressed={view === id}
                 onClick={() => {
                   setView(id);
                   setExpandedChartId(null);
+                  if (id === 'network') setEditing(false);
                 }}
                 className={`min-h-[30px] cursor-pointer rounded-full px-2.5 text-[11px] font-semibold ${
                   view === id
@@ -1229,20 +1235,22 @@ export function AnalyticsTab({
           </div>
 
           {/* Customize Layout toggle (Drag & Drop mode) */}
-          <button
-            type="button"
-            data-testid="analytics-customize-btn"
-            aria-pressed={editing}
-            onClick={() => setEditing((prev) => !prev)}
-            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold ${
-              editing
-                ? 'border-transparent bg-[var(--ws-accent)] text-[var(--ws-accent-fg)] shadow-[var(--ws-accent-glow)]'
-                : 'border-[var(--ws-border)] bg-[var(--ws-control-bg)] text-[var(--ws-text-primary)] hover:border-[var(--ws-border-strong)]'
-            }`}
-          >
-            {editing ? <Check size={12} /> : <LayoutGrid size={12} />}
-            <span>{editing ? t.analytics.doneEditing : t.analytics.customizeLayout}</span>
-          </button>
+          {view !== 'network' && (
+            <button
+              type="button"
+              data-testid="analytics-customize-btn"
+              aria-pressed={editing}
+              onClick={() => setEditing((prev) => !prev)}
+              className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold ${
+                editing
+                  ? 'border-transparent bg-[var(--ws-accent)] text-[var(--ws-accent-fg)] shadow-[var(--ws-accent-glow)]'
+                  : 'border-[var(--ws-border)] bg-[var(--ws-control-bg)] text-[var(--ws-text-primary)] hover:border-[var(--ws-border-strong)]'
+              }`}
+            >
+              {editing ? <Check size={12} /> : <LayoutGrid size={12} />}
+              <span>{editing ? t.analytics.doneEditing : t.analytics.customizeLayout}</span>
+            </button>
+          )}
 
           {/* Refresh & two-step clear */}
           <button
@@ -1285,7 +1293,7 @@ export function AnalyticsTab({
       </div>
 
       {/* Slim Edit Mode Bar with Reset & Restore Hidden Widgets */}
-      {editing && (
+      {editing && view !== 'network' && (
         <div
           data-testid="analytics-edit-bar"
           className="ws-card flex shrink-0 flex-wrap items-center justify-between gap-2 border-[var(--ws-border-strong)] px-3.5 py-2 text-xs"
@@ -1328,6 +1336,14 @@ export function AnalyticsTab({
       )}
 
       {/* OVERVIEW VIEW (Customizable Smart Auto-Fill Bento Grid) */}
+      {view === 'network' && (
+        <NetworkProcessesPanel
+          settings={settings}
+          demoMode={demoMode}
+          onUpdateSettings={onUpdateSettings}
+        />
+      )}
+
       {view === 'overview' && (
         <div className="grid min-h-0 flex-1 grid-flow-dense content-start gap-3.5 overflow-y-auto pe-1 lg:grid-cols-12">
           {visibleItems.map((item, idx) => {
